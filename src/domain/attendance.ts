@@ -1,24 +1,16 @@
-import { validateGeofence } from './geofence'
 import { dateRange, taipeiDate, toDateString, weekday } from './time'
 import type {
-  AdjustedStatus, AttendanceRecord, AttendanceStatus, DateString, Intern, RecordedStatus, Settings, Snapshot,
+  AttendanceRecord, AttendanceStatus, DateString, Intern, Settings, Snapshot,
 } from './types'
 
 export const STATUS_LABEL: Record<AttendanceStatus, string> = {
+  present: '已簽到',
   missing: '未簽到',
-  gps_issue: '定位異常',
-  late: '遲到',
-  pending: '待簽到',
   leave: '請假',
-  present: '準時',
+  absent: '缺席',
 }
 
-/** 處理優先順序，數字越小越優先 */
-export const STATUS_PRIORITY: AttendanceStatus[] = [
-  'missing', 'gps_issue', 'late', 'pending', 'leave', 'present',
-]
-
-export const ADJUSTABLE: AdjustedStatus[] = ['present', 'late', 'leave', 'missing']
+export const STATUSES: AttendanceStatus[] = ['present', 'missing', 'leave', 'absent']
 export const MAX_REASON = 200
 
 export interface AttendanceRow {
@@ -31,7 +23,7 @@ export interface AttendanceRow {
 export interface ClassGroup {
   className: string
   rows: AttendanceRow[]
-  needsAction: boolean
+  missing: number
 }
 
 export function isInternshipDay(date: DateString, s: Settings): boolean {
@@ -50,27 +42,13 @@ export function internshipDays(s: Settings): DateString[] {
   return [...new Set([...dateRange(s.startDate, s.endDate), ...s.makeupDays])].filter((d) => isInternshipDay(d, s)).sort()
 }
 
-export type WindowState = 'not_internship_day' | 'before' | 'on_time' | 'late' | 'closed'
+export type WindowState = 'not_internship_day' | 'before' | 'open' | 'closed'
 
 export function windowState(now: Date, s: Settings): WindowState {
   const date = toDateString(now)
   if (!isInternshipDay(date, s)) return 'not_internship_day'
   if (now < taipeiDate(date, s.opensAt)) return 'before'
-  if (now <= taipeiDate(date, s.onTimeUntil)) return 'on_time'
-  if (now <= taipeiDate(date, s.closesAt)) return 'late'
-  return 'closed'
-}
-
-export function checkInStatus(state: WindowState, gpsOk: boolean): RecordedStatus {
-  if (!gpsOk) return 'gps_issue'
-  return state === 'late' ? 'late' : 'present'
-}
-
-export function resolveStatus(
-  record: AttendanceRecord | undefined, date: DateString, now: Date, s: Settings,
-): AttendanceStatus {
-  if (record) return record.status
-  return now > taipeiDate(date, s.onTimeUntil) ? 'missing' : 'pending'
+  return now <= taipeiDate(date, s.closesAt) ? 'open' : 'closed'
 }
 
 /** 產生指定區間的出勤列，未來的日期與非實習日不列入 */
@@ -89,7 +67,7 @@ export function buildRows(
       data.interns.flatMap((intern) => {
         const record = byKey.get(`${intern.id}|${date}`)
         if (!record && !isOnRoster(intern, date)) return []
-        return [{ date, intern, record, status: resolveStatus(record, date, now, data.settings) }]
+        return [{ date, intern, record, status: record?.status ?? 'missing' }]
       }),
     )
 }
@@ -97,31 +75,27 @@ export function buildRows(
 export const countStatus = (rows: AttendanceRow[], status: AttendanceStatus) =>
   rows.filter((r) => r.status === status).length
 
-/** 依班級分組；尚未到齊的班級最前（未簽到、待簽到），其次定位異常、遲到，最後依班級名稱 */
+/** 依班級分組；未簽到人數多的班級最前。班內未簽到者在前，其餘依編號排列 */
 export function groupByClass(rows: AttendanceRow[]): ClassGroup[] {
   const map = new Map<string, AttendanceRow[]>()
-  for (const row of rows) {
-    const list = map.get(row.intern.className) ?? []
-    list.push(row)
-    map.set(row.intern.className, list)
-  }
+  for (const row of rows) map.set(row.intern.className, [...(map.get(row.intern.className) ?? []), row])
   return [...map]
     .map(([className, list]) => ({
       className,
-      rows: list.toSorted(
-        (a, b) =>
-          STATUS_PRIORITY.indexOf(a.status) - STATUS_PRIORITY.indexOf(b.status) ||
-          a.intern.code.localeCompare(b.intern.code),
-      ),
-      needsAction: list.some((r) => r.status === 'missing' || r.status === 'gps_issue'),
+      rows: list.toSorted((a, b) =>
+        Number(b.status === 'missing') - Number(a.status === 'missing') ||
+        a.intern.code.localeCompare(b.intern.code, 'en', { numeric: true })),
+      missing: countStatus(list, 'missing'),
     }))
-    .sort((a, b) => {
-      for (const status of ['missing', 'pending', 'gps_issue', 'late'] as const) {
-        const diff = countStatus(b.rows, status) - countStatus(a.rows, status)
-        if (diff) return diff
-      }
-      return a.className.localeCompare(b.className, 'zh-TW', { numeric: true })
-    })
+    .sort((a, b) => b.missing - a.missing || a.className.localeCompare(b.className, 'en', { numeric: true }))
+}
+
+export type ClassState = 'incomplete' | 'all_present' | 'complete'
+
+/** 有人請假或缺席但已無人未簽到時為 complete，不稱為全員到齊 */
+export function classState(rows: AttendanceRow[]): ClassState {
+  if (rows.some((r) => r.status === 'missing')) return 'incomplete'
+  return rows.every((r) => r.status === 'present') ? 'all_present' : 'complete'
 }
 
 export interface InternSummary {
@@ -135,7 +109,7 @@ export function summarize(rows: AttendanceRow[]): InternSummary[] {
   for (const { intern, status } of rows) {
     const item = map.get(intern.id) ?? {
       intern, days: 0,
-      counts: { missing: 0, gps_issue: 0, late: 0, pending: 0, leave: 0, present: 0 },
+      counts: { present: 0, missing: 0, leave: 0, absent: 0 },
     }
     item.days += 1
     item.counts[status] += 1
@@ -149,10 +123,8 @@ export function validateSettings(s: Settings): string[] {
   if (!s.schoolName.trim()) errors.push('請填寫學校名稱')
   if (!s.startDate || !s.endDate) errors.push('請填寫實習開始與結束日期')
   else if (s.startDate > s.endDate) errors.push('結束日期不可早於開始日期')
-  if (!s.opensAt || !s.onTimeUntil || !s.closesAt) errors.push('請填寫完整的簽到時段')
-  else if (!(s.opensAt < s.onTimeUntil && s.onTimeUntil < s.closesAt)) {
-    errors.push('時段須依序為：開放簽到、準時截止、停止簽到')
-  }
+  if (!s.opensAt || !s.closesAt) errors.push('請填寫開放簽到與簽到截止時間')
+  else if (s.opensAt >= s.closesAt) errors.push('簽到截止時間須晚於開放簽到時間')
   if (s.holidays.some((d) => s.makeupDays.includes(d))) errors.push('同一天不可同時為停課日與補課日')
-  return [...errors, ...validateGeofence(s)]
+  return errors
 }

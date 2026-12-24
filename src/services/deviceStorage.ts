@@ -42,7 +42,7 @@ function readJourney(): Record<string, DateString[]> {
   return Object.fromEntries(Object.entries(v).map(([id, dates]) => [id, Array.isArray(dates) ? dates.filter(isDate) : []]))
 }
 
-/** 旅程紀念：只存識別碼與日期，不存姓名、時間、遲到或定位結果 */
+/** 旅程紀念：只存識別碼與日期，不存姓名、簽到時間或出勤狀態 */
 export const journeyKeepsakes = {
   read: (internId: string): DateString[] => readJourney()[internId] ?? [],
   add(internId: string, date: DateString): DateString[] {
@@ -55,7 +55,7 @@ export const journeyKeepsakes = {
 }
 
 /**
- * 尚未收到回應的請求編號（不含座標）。頁面重新載入後仍沿用同一編號，
+ * 尚未收到回應的請求編號。頁面重新載入後仍沿用同一編號，
  * 伺服器才能辨認是同一次簽到。
  */
 export const pendingRequest = {

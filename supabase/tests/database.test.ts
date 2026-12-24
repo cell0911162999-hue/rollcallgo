@@ -4,7 +4,6 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
-import { evaluateLocation } from '../../src/domain/geofence'
 import { beforeAll, beforeEach, afterEach, describe, expect, it } from 'vitest'
 
 const DIRECTOR = '00000000-0000-0000-0000-00000000000d'
@@ -39,7 +38,6 @@ beforeAll(async () => {
       ('${A}', 'T1', '測試甲', '101', '2020-01-01', true), ('${B}', 'T2', '測試乙', '102', '2020-01-01', false);
     insert into public.intern_contacts values ('${A}', '0900000001', 'a@example.com'), ('${B}', '0900000002', 'b@example.com');
     insert into public.directors values ('${DIRECTOR}');
-    update public.settings set latitude = 0, longitude = 0;
   `)
 }, 30_000)
 
@@ -63,15 +61,13 @@ async function fails(sql: string, pattern: RegExp, params: unknown[] = []) {
   await db.exec('rollback to savepoint s')
 }
 
-const TABLES = ['app_environment', 'settings', 'interns', 'intern_contacts', 'directors', 'attendance_records', 'contact_logs', 'day_closures', 'audit_log']
-const PUBLIC_CALLS = [`public.consume_rate_limit('k', 1, 1)`, 'public.public_info()', 'public.public_classes()', `public.public_interns('101')`, `public.public_check_in('${A}', '${REQ}', 0, 0, 10, null, false)`]
+const TABLES = ['app_environment', 'settings', 'interns', 'intern_contacts', 'directors', 'attendance_records', 'contact_logs', 'admin_notes', 'day_closures', 'audit_log']
+const PUBLIC_CALLS = [`public.consume_rate_limit('k', 1, 1)`, 'public.public_info()', 'public.public_classes()', `public.public_interns('101')`, `public.public_check_in('${A}', '${REQ}')`]
 const at = (time: string, date = '2027-03-24') => `${date}T${time}+08:00`
-const CHECK_IN = 'select private.check_in_at($1, $2, $3, 0, $4, $5, $6, $7) as r'
-interface CheckIn { north?: number; acc?: number; failure?: string | null; accept?: boolean; date?: string; req?: string }
-const params = (time: string, o: CheckIn = {}) =>
-  [A, o.req ?? REQ, (o.north ?? 0) / 111_195, o.acc ?? 10, o.failure ?? null, o.accept ?? false, at(time, o.date)]
-const checkInAt = async (time: string, o?: CheckIn) =>
-  (await rows(CHECK_IN, params(time, o)))[0]!.r as { kind: string; verdict?: string; receipt?: { code: string; status: string } }
+const CHECK_IN = 'select private.check_in_at($1, $2, $3) as r'
+const params = (time: string, { date, req = REQ }: { date?: string; req?: string } = {}) => [A, req, at(time, date)]
+const checkInAt = async (time: string, o?: { date?: string; req?: string }) =>
+  (await rows(CHECK_IN, params(time, o)))[0]!.r as { code: string; checked_in_at: string }
 const records = () => rows('select * from public.attendance_records')
 const today = async () => String((await rows(`select private.taipei_date(now())::text as d`))[0]!.d)
 /** 讓「今天」成為實習日 */
@@ -101,8 +97,9 @@ describe('RLS', () => {
     await fails(`select public.import_interns('[]')`, /只有人事主任/)
     await fails(`select public.set_intern_active($1, false)`, /只有人事主任/, [A])
     await fails(`select public.log_contact($1, 'waiting', '')`, /只有人事主任/, [A])
+    await fails(`select public.save_note($1, '2027-03-24', 'x')`, /只有人事主任/, [A])
     await fails(`select public.close_day('', true)`, /只有人事主任/)
-    await fails(`select public.save_settings('x','2027-01-01','2027-01-02','{}','{}','07:00','08:00','09:00',0,0,50,50,false)`, /只有人事主任/)
+    await fails(`select public.save_settings('x','2027-01-01','2027-01-02','{}','{}','07:00','08:00')`, /只有人事主任/)
   })
   it('主任可讀全部', async () => {
     await as(DIRECTOR)
@@ -124,64 +121,27 @@ describe('RLS', () => {
 })
 
 describe('簽到', () => {
-  it.each([['07:20:00', 'present'], ['07:50:00', 'present'], ['07:50:01', 'late'], ['08:40:00', 'late']])('%s 為 %s', async (time, status) => {
-    const r = await checkInAt(time)
-    expect(r.receipt).toMatchObject({ status, code: expect.stringMatching(/^[2-9A-Z]{4}-[2-9A-Z]{4}$/) })
+  it.each(['06:30:00', '07:30:00'])('%s 可簽到，沒有遲到狀態', async (time) => {
+    expect(await checkInAt(time)).toEqual({ code: expect.stringMatching(/^[2-9A-Z]{4}-[2-9A-Z]{4}$/), checked_in_at: expect.any(String) })
+    expect((await records())[0]).toMatchObject({ status: 'present' })
   })
   it('時段外與非實習日拒絕', async () => {
-    await fails(CHECK_IN, /才開放/, params('07:19:59'))
-    await fails(CHECK_IN, /已截止/, params('08:40:01'))
-    await fails(CHECK_IN, /不是實習日/, params('07:30', { date: '2027-03-27' }))
-  })
-  it.each([
-    [{ north: 100, acc: 50 }, 'verified'], [{ north: 101, acc: 50 }, 'boundary'], [{ north: 200, acc: 50 }, 'boundary'],
-    [{ north: 201, acc: 50 }, 'out_of_range'], [{ acc: 50.5 }, 'low_accuracy'],
-    [{ failure: 'denied' }, 'denied'], [{ failure: 'timeout' }, 'timeout'],
-  ] as [CheckIn, string][])('伺服器重新判定 %j 為 %s，與前端規則一致', async (o, verdict) => {
-    const report = o.failure
-      ? { kind: 'failed' as const, reason: o.failure as 'denied' }
-      : { kind: 'position' as const, latitude: (o.north ?? 0) / 111_195, longitude: 0, accuracyM: o.acc! }
-    const fence = { latitude: 0, longitude: 0, radiusM: 150, maxAccuracyM: 50, locationConfirmed: false }
-    expect(evaluateLocation(report, fence).verdict).toBe(verdict)
-    const r = await checkInAt('07:30', o)
-    if (verdict === 'verified') expect(r.receipt!.status).toBe('present')
-    else {
-      expect(r).toEqual({ kind: 'needs_review', verdict })
-      expect(await records()).toEqual([])
-    }
-  })
-  it('同意送出待確認時才寫入，且不含座標', async () => {
-    expect((await checkInAt('07:30', { north: 900, accept: true })).receipt!.status).toBe('gps_issue')
-    expect((await records())[0]).toMatchObject({ verdict: 'out_of_range', distance_m: 900, accuracy_m: 10 })
-    expect(Object.keys((await records())[0]!)).not.toContain('latitude')
-  })
-  it('學校未設定座標時一律待確認', async () => {
-    await db.exec('update public.settings set latitude = null, longitude = null')
-    expect(await checkInAt('07:30')).toEqual({ kind: 'needs_review', verdict: 'not_configured' })
-  })
-  it('拒絕 NaN 與未知的失敗原因', async () => {
-    await fails(CHECK_IN, /格式不正確/, [A, REQ, 'NaN', 10, null, true, at('07:30')])
-    await fails(CHECK_IN, /格式不正確/, [A, REQ, 0, 'Infinity', null, true, at('07:30')])
-    await fails(CHECK_IN, /格式不正確/, [A, REQ, null, null, null, true, at('07:30')])
-    await fails(CHECK_IN, /格式不正確/, params('07:30', { failure: 'x', accept: true }))
+    await fails(CHECK_IN, /06:30 才開放/, params('06:29:59'))
+    await fails(CHECK_IN, /已截止/, params('07:30:01'))
+    await fails(CHECK_IN, /不是實習日/, params('07:00', { date: '2027-03-27' }))
   })
   it('同一請求重送回傳原憑證，截止後也一樣，且只有一筆', async () => {
-    const first = await checkInAt('08:39')
-    expect(await checkInAt('08:41')).toEqual(first)
+    const first = await checkInAt('07:29')
+    expect(await checkInAt('07:31')).toEqual(first)
     expect(await records()).toHaveLength(1)
-    await fails(CHECK_IN, /已有出勤紀錄/, params('08:40', { req: REQ2 }))
+    await fails(CHECK_IN, /已有出勤紀錄/, params('07:30', { req: REQ2 }))
   })
-  it('定位異常可由校內簽到取代一次，稽核保留原紀錄', async () => {
-    await checkInAt('07:45', { north: 900, accept: true })
-    await fails(CHECK_IN, /已有出勤紀錄/, params('07:46', { north: 900, accept: true, req: REQ2 }))
-    expect((await checkInAt('07:55', { req: REQ2 })).receipt!.status).toBe('late')
-    await fails(CHECK_IN, /已有出勤紀錄/, params('07:56', { req: B }))
-    expect(await records()).toHaveLength(1)
-    expect((await rows(`select old_data ->> 'status' as s from public.audit_log order by id desc limit 1`))[0]!.s).toBe('gps_issue')
+  it.each(['leave', 'absent'])('%s 不會被簽到取代', async (status) => {
+    await db.query(`insert into public.attendance_records (intern_id, date, status) values ($1, '2027-03-24', $2)`, [A, status])
+    await fails(CHECK_IN, /已有出勤紀錄/, params('07:00'))
   })
-  it('請假不會被簽到取代', async () => {
-    await db.query(`insert into public.attendance_records (intern_id, date, status) values ($1, '2027-03-24', 'leave')`, [A])
-    await fails(CHECK_IN, /已有出勤紀錄/, params('07:30'))
+  it('資料表沒有任何定位欄位', async () => {
+    expect(await rows(`select column_name from information_schema.columns where table_schema = 'public' and column_name ~ 'lat|lng|longitude|distance|accuracy'`)).toEqual([])
   })
 })
 
@@ -192,7 +152,7 @@ describe('免登入端', () => {
     expect(await rows(`select * from public.public_interns('101')`)).toEqual([{ id: A, label: '測試甲' }])
     expect(await rows(`select * from public.public_interns('102')`)).toEqual([])
     const [{ info }] = (await rows('select public.public_info() as info')) as [{ info: object }]
-    expect(Object.keys(info).sort()).toEqual(['closes_at', 'days', 'is_internship_day', 'on_time_until', 'opens_at', 'school_name', 'server_now'])
+    expect(Object.keys(info).sort()).toEqual(['closes_at', 'days', 'is_internship_day', 'opens_at', 'school_name', 'server_now'])
     expect((info as { days: string[] }).days).toHaveLength(15)
   })
   it('同班同名時附上編號', async () => {
@@ -203,11 +163,11 @@ describe('免登入端', () => {
   })
   it('使用伺服器時間，只回傳本次結果，且不可重複', async () => {
     await openToday()
-    await db.exec(`update public.settings set opens_at = '00:00', on_time_until = '23:59:59', closes_at = '23:59:59.999'`)
+    await db.exec(`update public.settings set opens_at = '00:00', closes_at = '23:59:59.999'`)
     await edge()
-    const call = 'select public.public_check_in($1, $2, 0, 0, 10, null, false) as r, to_jsonb(now()) as now'
+    const call = 'select public.public_check_in($1, $2) as r, to_jsonb(now()) as now'
     const [{ r, now }] = (await rows(call, [A, REQ])) as [{ r: object; now: string }]
-    expect(r).toEqual({ kind: 'recorded', receipt: { code: expect.any(String), status: 'present', checked_in_at: now } })
+    expect(r).toEqual({ code: expect.any(String), checked_in_at: now })
     await fails(call, /已有出勤紀錄/, [A, REQ2])
     await fails(call, /找不到/, [B, REQ])
   })
@@ -225,14 +185,14 @@ describe('免登入端', () => {
 describe('主任補登與調整', () => {
   it('調整狀態須填原因，保留原簽到時間並寫入稽核', async () => {
     const d = await openToday()
-    await rows(`insert into public.attendance_records (intern_id, date, status, check_in_at, distance_m) values ($1, $2, 'gps_issue', now(), 900)`, [A, d])
+    await rows(`insert into public.attendance_records (intern_id, date, status, check_in_at) values ($1, $2, 'present', now())`, [A, d])
     await as(DIRECTOR)
-    await fails(`select public.set_attendance($1, $2, 'present', ' ')`, /原因/, [A, d])
-    await rows(`select public.set_attendance($1, $2, 'present', '現場確認')`, [A, d])
-    const [r] = await rows('select status, check_in_at is not null as kept, distance_m from public.attendance_records')
-    expect(r).toEqual({ status: 'present', kept: true, distance_m: 900 })
+    await fails(`select public.set_attendance($1, $2, 'leave', ' ')`, /原因/, [A, d])
+    await rows(`select public.set_attendance($1, $2, 'leave', '身體不適')`, [A, d])
+    const [r] = await rows('select status, check_in_at is not null as kept from public.attendance_records')
+    expect(r).toEqual({ status: 'leave', kept: true })
     const [log] = await rows(`select actor, action, reason, old_data ->> 'status' as before, new_data ->> 'status' as after from public.audit_log order by id desc limit 1`)
-    expect(log).toEqual({ actor: DIRECTOR, action: 'update', reason: '現場確認', before: 'gps_issue', after: 'present' })
+    expect(log).toEqual({ actor: DIRECTOR, action: 'update', reason: '身體不適', before: 'present', after: 'leave' })
   })
   it('改回未簽到時刪除紀錄，稽核保留原內容', async () => {
     const d = await openToday()
@@ -257,12 +217,12 @@ describe('每日結案', () => {
   const CLOSE = `select private.close_day_at($1, $2, $3)`
   it('有異常時須等停止簽到、確認知悉並填備註', async () => {
     await admin()
-    await fails(CLOSE, /停止簽到後/, ['x', true, at('08:40')])
-    await fails(CLOSE, /請先確認/, ['x', false, at('08:41')])
-    await fails(CLOSE, /請填寫備註/, [' ', true, at('08:41')])
-    await rows(CLOSE, ['已通知導師', true, at('08:41')])
+    await fails(CLOSE, /截止後/, ['x', true, at('07:30')])
+    await fails(CLOSE, /請先確認/, ['x', false, at('07:31')])
+    await fails(CLOSE, /請填寫備註/, [' ', true, at('07:31')])
+    await rows(CLOSE, ['已通知導師', true, at('07:31')])
     expect(await rows('select note, unresolved from public.day_closures')).toEqual([{ note: '已通知導師', unresolved: 2 }])
-    await fails(CLOSE, /今日已結案/, ['x', true, at('08:42')])
+    await fails(CLOSE, /今日已結案/, ['x', true, at('07:32')])
   })
   it('結案後修正出勤會重新開啟並留下稽核', async () => {
     const d = await openToday()
@@ -271,6 +231,17 @@ describe('每日結案', () => {
     await rows(`select public.set_attendance($1, $2, 'present', '補登')`, [A, d])
     expect(await rows('select * from public.day_closures')).toEqual([])
     expect(await rows(`select row_id, reason from public.audit_log where table_name = 'day_closures' and action = 'delete'`)).toEqual([{ row_id: d, reason: '補登' }])
+  })
+  it('行政備註可更新與清除並留下稽核', async () => {
+    await as(DIRECTOR)
+    const save = `select public.save_note($1, '2027-03-24', $2)`
+    await rows(save, [A, '第一版'])
+    await rows(save, [A, '第二版'])
+    expect(await rows('select text from public.admin_notes')).toEqual([{ text: '第二版' }])
+    await rows(save, [A, ' '])
+    expect(await rows('select * from public.admin_notes')).toEqual([])
+    expect(await rows(`select action from public.audit_log where table_name = 'admin_notes' order by id`)).toEqual([{ action: 'insert' }, { action: 'update' }, { action: 'delete' }])
+    await fails(save, /200 字/, [A, 'x'.repeat(201)])
   })
   it('聯繫紀錄須有有效結果', async () => {
     await as(DIRECTOR)
@@ -314,14 +285,9 @@ describe('名冊、設定與稽核', () => {
   })
   it('設定順序錯誤時拒絕', async () => {
     await as(DIRECTOR)
-    const call = (until: string, lat = 0, confirmed = false) => `select public.save_settings('學校','2027-03-15','2027-04-02','{}','{}','07:20','${until}','08:40',${lat},0,150,50,${confirmed})`
-    await fails(call('07:00'), /設定內容不正確/)
-    await rows(call('08:00'))
-    expect((await rows('select on_time_until::text as t from public.settings'))[0]!.t).toBe('08:00:00')
-    const confirmed = async () => (await rows('select location_confirmed as c from public.settings'))[0]!.c
-    await rows(call('08:00', 1, true)) // 座標剛變更，不能同時確認
-    expect(await confirmed()).toBe(false)
-    await rows(call('08:00', 1, true))
-    expect(await confirmed()).toBe(true)
+    const call = (closes: string) => `select public.save_settings('學校','2027-03-15','2027-04-02','{}','{}','06:30','${closes}')`
+    await fails(call('06:00'), /設定內容不正確/)
+    await rows(call('07:45'))
+    expect((await rows('select closes_at::text as t from public.settings'))[0]!.t).toBe('07:45:00')
   })
 })

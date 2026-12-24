@@ -6,7 +6,7 @@ import { App } from './App'
 import { AppProvider } from './state/AppState'
 import './styles/base.css'
 import './styles/components.css'
-import './styles/pages.css'
+import './styles/public.css'
 
 registerServiceWorker()
 

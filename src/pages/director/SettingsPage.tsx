@@ -1,10 +1,8 @@
-import { LocateFixed, Plus, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { internshipDays, validateSettings } from '../../domain/attendance'
-import { evaluateLocation, fenceChanged, VERDICT_HELP, VERDICT_LABEL } from '../../domain/geofence'
 import { formatShortDate } from '../../domain/time'
-import type { DateString, LocationReport, Settings } from '../../domain/types'
-import { readDeviceLocation } from '../../services/location'
+import type { DateString, Settings } from '../../domain/types'
 import { useApp, useData } from '../../state/AppState'
 
 function DateList({ label, help, dates, onChange }: {
@@ -43,40 +41,17 @@ export function SettingsPage() {
   const { api, run } = useApp()
   const { settings } = useData()
   const [form, setForm] = useState<Settings>(settings)
-  const [locating, setLocating] = useState(false)
-  const [reading, setReading] = useState<LocationReport | null>(null)
-  const set = (patch: Partial<Settings>) => setForm((f) => {
-    const next = { ...f, ...patch }
-    return fenceChanged(next, f) ? { ...next, locationConfirmed: false } : next
-  })
-  const moved = fenceChanged(form, settings)
-  const check = reading && evaluateLocation(reading, form)
-
-  async function locate() {
-    setLocating(true)
-    setReading(await readDeviceLocation())
-    setLocating(false)
-  }
+  const set = (patch: Partial<Settings>) => setForm((f) => ({ ...f, ...patch }))
   const errors = validateSettings(form)
   const dirty = JSON.stringify(form) !== JSON.stringify(settings)
   const days = form.startDate && form.endDate ? internshipDays(form).length : 0
 
-  const input = (key: keyof Settings, label: string, type: string) => {
-    const value = form[key] as string | number | null
-    const nullable = key === 'latitude' || key === 'longitude'
-    return (
-      <label className="field">
-        <span>{label}</span>
-        <input
-          type={type} step={nullable ? 'any' : undefined}
-          value={value === null || Number.isNaN(value) ? '' : value}
-          onChange={(e) => set({
-            [key]: type !== 'number' ? e.target.value : nullable && !e.target.value ? null : e.target.valueAsNumber,
-          })}
-        />
-      </label>
-    )
-  }
+  const input = (key: 'schoolName' | 'startDate' | 'endDate' | 'opensAt' | 'closesAt', label: string, type: string) => (
+    <label className="field">
+      <span>{label}</span>
+      <input type={type} value={form[key]} onChange={(e) => set({ [key]: e.target.value })} />
+    </label>
+  )
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -85,7 +60,7 @@ export function SettingsPage() {
 
   return (
     <form className="page settings" onSubmit={submit} noValidate>
-      <header className="page-header"><div><h1>設定</h1><p>套用於測試模式，重新整理後會還原。</p></div></header>
+      <header className="page-header"><div><h1>系統設定</h1><p>套用於測試模式，重新整理後會還原。</p></div></header>
 
       <section>
         <div><h2>實習日期</h2><p>共 {days} 個實習日。週末預設不點名。</p></div>
@@ -98,44 +73,9 @@ export function SettingsPage() {
       </section>
 
       <section>
-        <div><h2>簽到時段</h2><p>超過準時截止後簽到記為遲到，停止簽到後不再受理。</p></div>
-        <div className="form-grid triple">
-          {input('opensAt', '開放簽到', 'time')}{input('onTimeUntil', '準時截止', 'time')}{input('closesAt', '停止簽到', 'time')}
-        </div>
-      </section>
-
-      <section>
-        <div>
-          <h2>定位範圍</h2>
-          <p>目前是虛構的測試地點，不是學校位置。正式座標與半徑須由你確認，並到校門口、教室等處實地測試。</p>
-        </div>
+        <div><h2>簽到時段</h2><p>截止後關閉自助簽到，需由主任補登。系統不記錄遲到。</p></div>
         <div className="form-grid">
-          <div className="pair">{input('latitude', '緯度', 'number')}{input('longitude', '經度', 'number')}</div>
-          <div className="pair">{input('radiusM', '有效半徑（公尺）', 'number')}{input('maxAccuracyM', '可接受誤差（公尺）', 'number')}</div>
-          <div className="locate-tool">
-            <button type="button" className="button secondary" disabled={locating} onClick={locate}>
-              <LocateFixed size={17} aria-hidden />{locating ? '定位中' : '讀取目前位置並測試'}
-            </button>
-            {reading?.kind === 'failed' && <p role="status">{VERDICT_HELP[reading.reason].title}。{VERDICT_HELP[reading.reason].help}</p>}
-            {reading?.kind === 'position' && check && (
-              <div role="status">
-                <p>
-                  <strong>{VERDICT_LABEL[check.verdict]}</strong>
-                  {check.gps && `，距離中心 ${check.gps.distanceM} 公尺`}，誤差 ±{Math.ceil(reading.accuracyM)} 公尺
-                </p>
-                <button
-                  type="button" className="button secondary"
-                  onClick={() => set({ latitude: Number(reading.latitude.toFixed(6)), longitude: Number(reading.longitude.toFixed(6)) })}
-                >以目前位置作為中心</button>
-              </div>
-            )}
-            <p className="hint">會讀取這台裝置的真實位置。原型只在這個分頁計算，不會傳送或保存。</p>
-          </div>
-          <label className="check">
-            <input type="checkbox" checked={form.locationConfirmed} disabled={moved || form.latitude === null} onChange={(e) => set({ locationConfirmed: e.target.checked })} />
-            <span>已確認座標與半徑，並完成實地測試</span>
-          </label>
-          {moved && <p className="hint">座標或範圍有變更，請先儲存並實地測試，再勾選確認。</p>}
+          <div className="pair">{input('opensAt', '開放簽到', 'time')}{input('closesAt', '簽到截止', 'time')}</div>
         </div>
       </section>
 

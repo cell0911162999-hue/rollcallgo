@@ -4,10 +4,10 @@
  */
 import { isInternshipDay } from '../domain/attendance'
 import { addDays, dateRange, taipeiDate } from '../domain/time'
-import type { AttendanceRecord, Intern, LocationVerdict, RecordedStatus, Settings, Snapshot } from '../domain/types'
+import type { AttendanceRecord, Intern, RecordedStatus, Settings, Snapshot } from '../domain/types'
 
 export const DEMO_DATE = '2027-03-24'
-export const DEMO_TIME = '08:20'
+export const DEMO_TIME = '07:10'
 
 const settings: Settings = {
   schoolName: '臺北市民族國小',
@@ -15,15 +15,8 @@ const settings: Settings = {
   endDate: '2027-04-02',
   holidays: [],
   makeupDays: [],
-  opensAt: '07:20',
-  onTimeUntil: '07:50',
-  closesAt: '08:40',
-  // 虛構測試地點（經緯度 0, 0，位於海上），並非任何學校。真實座標由主任於設定中填寫
-  latitude: 0,
-  longitude: 0,
-  radiusM: 150,
-  maxAccuracyM: 50,
-  locationConfirmed: false,
+  opensAt: '06:30',
+  closesAt: '07:30',
 }
 
 const people: [code: string, name: string, className: string][] = [
@@ -43,52 +36,44 @@ const interns: Intern[] = people.map(([code, name, className]) => ({
   rosterSince: settings.startDate,
 }))
 
-function record(
-  internId: string, date: string, status: RecordedStatus, time?: string,
-  gps?: AttendanceRecord['gps'], note?: string, verdict: LocationVerdict | undefined = gps && 'verified',
-): AttendanceRecord {
+function record(internId: string, date: string, status: RecordedStatus, time?: string, note?: string): AttendanceRecord {
   return {
-    id: `${internId}-${date}`, internId, date, status, note, gps, verdict,
+    id: `${internId}-${date}`, internId, date, status, note,
     receiptCode: time && `DEMO-${date.slice(5).replace('-', '')}-${internId.slice(-5).replace('-', '')}`.toUpperCase(),
     checkInAt: time && taipeiDate(date, time).toISOString(),
   }
 }
 
-/** 歷史紀錄以固定規則產生，每次載入結果一致；例外日另外指定 */
+/** 歷史紀錄以固定規則產生，每次載入結果一致；示範日另外指定 */
 function pastRecords(): AttendanceRecord[] {
   const days = dateRange(settings.startDate, addDays(DEMO_DATE, -1)).filter((d) => isInternshipDay(d, settings))
   return days.flatMap((date, di) =>
     interns.flatMap((intern, pi) => {
       const key = (di * 5 + pi * 3) % 23
-      if (key === 7) return [] // 未簽到
-      if (key === 11) return [record(intern.id, date, 'leave', undefined, undefined, '事假')]
-      const gps = { distanceM: 18 + ((di * 13 + pi * 29) % 90), accuracyM: 8 + ((di * 7 + pi * 5) % 25) }
-      if (key === 4 || key === 19) return [record(intern.id, date, 'late', `07:${53 + (pi % 6)}`, gps)]
-      if (key === 15) {
-        return [record(intern.id, date, 'gps_issue', '07:44', { distanceM: 90, accuracyM: 380 }, undefined, 'low_accuracy')]
-      }
-      return [record(intern.id, date, 'present', `07:${28 + ((di * 7 + pi * 4) % 21)}`, gps)]
+      if (key === 7) return [] // 未簽到，主任尚未處理
+      if (key === 11) return [record(intern.id, date, 'leave', undefined, '事假')]
+      if (key === 15) return [record(intern.id, date, 'absent', undefined, '已聯繫，確認未到校')]
+      if (key === 19) return [record(intern.id, date, 'present', undefined, '手機沒電，現場確認已到校')]
+      return [record(intern.id, date, 'present', `07:0${(di * 7 + pi * 4) % 10}`)]
     }),
   )
 }
 
 const id = (i: number) => interns[i]!.id
+/** 101 班與 201 班尚未到齊，102 班全到，202 班一人請假 */
 const todayRecords = [
-  record(id(0), DEMO_DATE, 'present', '07:38', { distanceM: 42, accuracyM: 12 }),
-  // id(1) 陳柏睿：未簽到
-  record(id(2), DEMO_DATE, 'late', '07:58', { distanceM: 35, accuracyM: 15 }),
-  record(id(3), DEMO_DATE, 'present', '07:41', { distanceM: 61, accuracyM: 18 }),
-  record(id(4), DEMO_DATE, 'gps_issue', '07:43', { distanceM: 860, accuracyM: 25 }, undefined, 'out_of_range'),
-  record(id(5), DEMO_DATE, 'present', '07:35', { distanceM: 28, accuracyM: 9 }),
-  record(id(6), DEMO_DATE, 'leave', undefined, undefined, '病假'),
-  record(id(7), DEMO_DATE, 'present', '07:46', { distanceM: 74, accuracyM: 21 }),
+  record(id(0), DEMO_DATE, 'present', '06:58'),
+  record(id(2), DEMO_DATE, 'present', '07:02'),
+  record(id(3), DEMO_DATE, 'present', '06:51'),
+  record(id(6), DEMO_DATE, 'leave', undefined, '事假'),
+  record(id(7), DEMO_DATE, 'present', '07:05'),
 ]
 
 export const createMockSnapshot = (): Snapshot =>
   structuredClone({
     interns, settings,
     records: [...pastRecords(), ...todayRecords],
-    contactLogs: [], closures: [], audit: [],
+    contactLogs: [], notes: [], closures: [], audit: [],
   })
 
 /** 匯入示範：含新增、更新與各種錯誤列 */

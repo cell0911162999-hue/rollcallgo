@@ -1,31 +1,28 @@
-import { CircleCheck, Copy, LoaderCircle, LocateFixed, MapPinOff, WifiOff } from 'lucide-react'
+import { CircleCheck, Copy, LoaderCircle, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ClassPlaque } from '../components/ClassPlaque'
 import { InstallHint } from '../components/InstallHint'
 import { Badge, Quote } from '../components/JourneyParts'
 import { PublicShell } from '../components/PublicShell'
-import { STATUS_LABEL } from '../domain/attendance'
-import { VERDICT_HELP } from '../domain/geofence'
+import { DEMO_TIME } from '../data/mock'
 import { earnedBadges, journeyState, quoteFor, type BADGES } from '../domain/journey'
 import { formatLongDate, toDateString, toTimeString, toTimeWithSeconds } from '../domain/time'
-import type { LocationVerdict } from '../domain/types'
 import { NetworkError, type CheckInReceipt, type CheckInRequest, type PublicInfo, type PublicIntern } from '../services/api'
 import { useCopy } from '../services/clipboard'
+import { demoClock } from '../services/clock'
 import { journeyKeepsakes, lastSelection, pendingRequest } from '../services/deviceStorage'
-import {
-  detectInAppBrowser, LOCATION_SCENARIOS, readDeviceLocation, simulateLocation, type LocationScenario,
-} from '../services/location'
 import { useApp, useNow } from '../state/AppState'
 
 /** 僅供提示；是否受理由後端判定 */
-function windowNote(info: PublicInfo, time: string): { text: string; tone: 'info' | 'late' | 'closed' } {
-  if (!info.isInternshipDay) return { text: '今天不是實習日，不需簽到。', tone: 'info' }
-  if (time < info.opensAt) return { text: `${info.opensAt} 開放簽到。`, tone: 'info' }
-  if (time < info.onTimeUntil) return { text: `${info.onTimeUntil} 前簽到為準時。`, tone: 'info' }
-  if (time < info.closesAt) return { text: `已過 ${info.onTimeUntil}，現在簽到會記為遲到。`, tone: 'late' }
-  return { text: `今日簽到已於 ${info.closesAt} 截止，請洽人事主任。`, tone: 'closed' }
+function windowNote(info: PublicInfo, time: string): string {
+  if (!info.isInternshipDay) return '今天不是實習日，不需簽到。'
+  if (time < info.opensAt) return `${info.opensAt} 開放簽到。`
+  if (time <= info.closesAt) return `請在 ${info.closesAt} 前簽到。`
+  return `今日自助簽到已於 ${info.closesAt} 截止，請洽人事主任。`
 }
+
+const greeting = (time: string) => (time < '11:00' ? '早安' : time < '18:00' ? '午安' : '晚安')
 
 interface Done {
   receipt: CheckInReceipt
@@ -36,30 +33,12 @@ interface Done {
 
 type Phase =
   | { kind: 'idle'; error?: string }
-  | { kind: 'locating' }
   | { kind: 'sending' }
-  | { kind: 'review'; verdict: Exclude<LocationVerdict, 'verified'>; request: CheckInRequest }
   | { kind: 'network'; request: CheckInRequest }
   | { kind: 'done'; done: Done }
 
-type LocationSource = 'device' | LocationScenario
 type Network = 'ok' | 'offline' | 'drop_response'
 const NETWORKS: [Network, string][] = [['ok', '正常'], ['offline', '中斷'], ['drop_response', '回應遺失']]
-
-function ExternalBrowserHint() {
-  const copy = useCopy()
-  const app = detectInAppBrowser()
-  if (!app) return null
-  const url = `${location.origin}${location.pathname}`
-  return (
-    <div className="external-hint">
-      <p>你正在使用{app === '應用程式' ? '應用程式' : ` ${app} `}的內建瀏覽器，可能無法定位。請改用 Safari 或 Chrome 開啟。</p>
-      {app === 'LINE'
-        ? <a className="button secondary" href={`${url}?openExternalBrowser=1`}>以外部瀏覽器開啟</a>
-        : <button type="button" className="button secondary" onClick={() => copy(url, '網址')}><Copy size={16} aria-hidden />複製網址</button>}
-    </div>
-  )
-}
 
 export function CheckInPage() {
   const { server } = useApp()
@@ -68,13 +47,14 @@ export function CheckInPage() {
   const now = useNow()
   const today = toDateString(now)
   const [info, setInfo] = useState<PublicInfo | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [classes, setClasses] = useState<string[]>([])
   const [interns, setInterns] = useState<PublicIntern[]>([])
   const [className, setClassName] = useState('')
   const [internId, setInternId] = useState('')
   const [compact, setCompact] = useState(false)
   const [remember, setRemember] = useState(true)
-  const [source, setSource] = useState<LocationSource>('in_range')
   const [network, setNetwork] = useState<Network>(server.demo.network)
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const inFlight = useRef(false)
@@ -82,7 +62,8 @@ export function CheckInPage() {
 
   useEffect(() => {
     let active = true
-    void Promise.all([api.getInfo(), api.listClasses()]).then(([nextInfo, list]) => {
+    setLoadFailed(false)
+    Promise.all([api.getInfo(), api.listClasses()]).then(([nextInfo, list]) => {
       if (!active) return
       setInfo(nextInfo)
       setClasses(list)
@@ -92,49 +73,54 @@ export function CheckInPage() {
         setInternId((current) => current || last.internId)
         setCompact(true)
       }
-    })
+    }).catch(() => { if (active) setLoadFailed(true) })
     return () => { active = false }
-  }, [api, today])
+  }, [api, today, attempt])
 
   useEffect(() => {
     let active = true
     setInterns([])
     if (!className) return
-    void api.listInterns(className).then((list) => {
+    api.listInterns(className).then((list) => {
       if (!active) return
       setInterns(list)
       // 名冊異動後，記住的人可能已不在班上
       setInternId((id) => (list.some((i) => i.id === id) ? id : ''))
-    })
+    }).catch(() => { if (active) setLoadFailed(true) })
     return () => { active = false }
-  }, [api, className, today])
+  }, [api, className, today, attempt])
 
   // 結果面板取代按鈕時，把焦點移過去，螢幕報讀器才會接著讀
   useEffect(() => {
-    if (phase.kind === 'review' || phase.kind === 'network' || phase.kind === 'done') panel.current?.focus()
+    if (phase.kind !== 'network' && phase.kind !== 'done') return
+    if (phase.kind === 'done') window.scrollTo(0, 0)
+    panel.current?.focus({ preventScroll: phase.kind === 'done' })
   }, [phase.kind])
 
   const name = interns.find((i) => i.id === internId)?.label ?? ''
-  const busy = phase.kind === 'locating' || phase.kind === 'sending'
+  const loading = !info && !loadFailed
+  const busy = phase.kind === 'sending'
+  const returning = compact && !!internId && !!name
   const reset = () => setPhase({ kind: 'idle' })
 
-  async function guarded(action: () => Promise<void>) {
+  /** 以 ref 阻擋連點；同一次簽到的重送沿用相同請求編號 */
+  async function send(request: CheckInRequest) {
     if (inFlight.current) return
     inFlight.current = true
-    try { await action() } finally { inFlight.current = false }
-  }
-
-  async function send(request: CheckInRequest) {
     setPhase({ kind: 'sending' })
     try {
-      const result = await api.checkIn(request)
-      if (result.kind === 'needs_review') return setPhase({ kind: 'review', verdict: result.verdict, request })
+      if (!navigator.onLine) throw new NetworkError()
+      const receipt = await api.checkIn(request)
       pendingRequest.clear()
-      setPhase({ kind: 'done', done: { receipt: result.receipt, className, name, newBadges: keep(result.receipt) } })
+      setPhase({ kind: 'done', done: { receipt, className, name, newBadges: keep(receipt) } })
     } catch (reason) {
-      if (reason instanceof NetworkError) return setPhase({ kind: 'network', request })
-      pendingRequest.clear()
-      setPhase({ kind: 'idle', error: reason instanceof Error ? reason.message : '簽到沒有完成，請再試一次' })
+      if (reason instanceof NetworkError) setPhase({ kind: 'network', request })
+      else {
+        pendingRequest.clear()
+        setPhase({ kind: 'idle', error: reason instanceof Error ? reason.message : '簽到沒有完成，請再試一次' })
+      }
+    } finally {
+      inFlight.current = false
     }
   }
 
@@ -148,13 +134,10 @@ export function CheckInPage() {
     return earnedBadges(journeyState(info.days, date, journeyKeepsakes.add(internId, date))).filter((b) => !before.has(b.id))
   }
 
-  const start = () => guarded(async () => {
+  function start() {
     if (!className || !internId) return setPhase({ kind: 'idle', error: '請先選擇實習班級及姓名' })
-    setPhase({ kind: 'locating' })
-    const location = source === 'device' ? await readDeviceLocation() : await simulateLocation(source, server.demo.center())
-    await send({ internId, requestId: pendingRequest.idFor(internId, today), location, acceptReview: false })
-  })
-  const resend = (request: CheckInRequest) => guarded(() => send(request))
+    void send({ internId, requestId: pendingRequest.idFor(internId, today) })
+  }
 
   function forget() {
     setRemember(false)
@@ -162,36 +145,44 @@ export function CheckInPage() {
     journeyKeepsakes.clear()
   }
 
-  const note = info && windowNote(info, toTimeString(now))
-  const quote = quoteFor(info ? info.days.filter((d) => d <= today).length : 1)
+  const time = toTimeString(now)
+  const day = info ? info.days.filter((d) => d <= today).length : 0
+  const nextDay = info?.days.find((d) => d > today)
+  const quote = quoteFor(day || 1)
+
+  if (phase.kind === 'done') {
+    return (
+      <PublicShell>
+        <main className="check-in">
+          <Receipt {...phase.done} refer={panel} onBack={reset} onCopy={copy} quote={quote} />
+        </main>
+      </PublicShell>
+    )
+  }
 
   return (
     <PublicShell>
       <main className="check-in">
-        {phase.kind !== 'done' && (
+        <div className={returning ? 'check-in-main returning' : 'check-in-main'}>
           <section className="clock" aria-label="目前時間">
-            <h1>{info?.schoolName ?? '實習生'}簽到</h1>
+            <h1>{returning ? <>{greeting(time)}，{name}</> : `${info?.schoolName ?? '實習生'}簽到`}</h1>
             <p>{formatLongDate(today)}</p>
             <p className="clock-time" role="timer">{toTimeWithSeconds(now)}</p>
           </section>
-        )}
 
-        {phase.kind === 'done' ? <Receipt {...phase.done} refer={panel} onBack={reset} onCopy={copy} quote={quote} /> : (
           <section className="check-in-form" aria-label="簽到">
-            {note && <p className={`window-note window-${note.tone}`}>{note.text}</p>}
-
-            {compact && internId && name ? (
+            {info && <p className="window-note">{windowNote(info, time)}</p>}
+            {returning ? (
               <div className="identity">
                 <ClassPlaque name={className} />
-                <strong>{name}</strong>
-                <button type="button" className="button" disabled={busy} onClick={() => { setCompact(false); reset() }}>更換</button>
+                <button type="button" className="button" disabled={busy} onClick={() => { setCompact(false); reset() }}>不是我，更換</button>
               </div>
             ) : (
               <>
                 <label className="field">
                   <span>實習班級</span>
-                  <select value={className} disabled={busy} onChange={(e) => { setClassName(e.target.value); setInternId(''); reset() }}>
-                    <option value="">請選擇班級</option>
+                  <select value={className} disabled={busy || loading} onChange={(e) => { setClassName(e.target.value); setInternId(''); reset() }}>
+                    <option value="">{loading ? '載入中' : '請選擇班級'}</option>
                     {classes.map((c) => <option key={c} value={c}>{c} 班</option>)}
                   </select>
                 </label>
@@ -204,69 +195,71 @@ export function CheckInPage() {
                 </label>
                 <label className="check">
                   <input type="checkbox" checked={remember} onChange={(e) => (e.target.checked ? setRemember(true) : forget())} />
-                  <span>在這台裝置記住我的選擇與旅程紀念</span>
+                  <span>在這台裝置記住我的選擇</span>
                 </label>
               </>
             )}
 
-            {phase.kind === 'idle' && phase.error && <p className="error-box" role="alert">{phase.error}</p>}
+            {phase.kind === 'idle' && phase.error && (
+              <div className="error-box" role="alert">
+                <p>{phase.error}</p>
+                {phase.error.includes('已有出勤紀錄') && nextDay && (
+                  <button type="button" className="button secondary" onClick={() => { demoClock.set(nextDay, DEMO_TIME); reset() }}>原型：換到下一個實習日再試</button>
+                )}
+              </div>
+            )}
 
-            {phase.kind === 'review' ? (
-              <section className="outcome outcome-review" ref={panel} tabIndex={-1} aria-labelledby="outcome-title">
-                <MapPinOff size={28} aria-hidden />
-                <h2 id="outcome-title">{VERDICT_HELP[phase.verdict].title}</h2>
-                <p>{VERDICT_HELP[phase.verdict].help}</p>
-                <p><strong>還沒有完成簽到。</strong></p>
-                <ExternalBrowserHint />
-                <button type="button" className="button primary large" onClick={start}><LocateFixed size={18} aria-hidden />重新定位</button>
-                <button type="button" className="button secondary large" onClick={() => resend({ ...phase.request, acceptReview: true })}>
-                  送出，由主任確認
-                </button>
+            {loadFailed ? (
+              <section className="outcome" role="alert">
+                <WifiOff size={26} aria-hidden />
+                <h2>名單沒有載入完成</h2>
+                <p>請檢查網路後再試一次。</p>
+                <button type="button" className="button primary xlarge" onClick={() => setAttempt(attempt + 1)}>重新載入</button>
               </section>
             ) : phase.kind === 'network' ? (
-              <section className="outcome outcome-network" ref={panel} tabIndex={-1} aria-labelledby="outcome-title">
-                <WifiOff size={28} aria-hidden />
+              <section className="outcome" ref={panel} tabIndex={-1} aria-labelledby="outcome-title">
+                <WifiOff size={26} aria-hidden />
                 <h2 id="outcome-title">網路異常，尚未確認簽到</h2>
-                <p>沒有收到系統回應。請檢查網路後重新送出，同一次簽到不會重複記錄。</p>
-                <button type="button" className="button primary large" onClick={() => resend(phase.request)}>重新送出</button>
+                <p>沒有收到系統回應。請檢查網路後重新送出，不會重複記錄。</p>
+                <button type="button" className="button primary xlarge" onClick={() => void send(phase.request)}>重新送出</button>
               </section>
             ) : (
-              <button type="button" className="button primary xlarge" disabled={busy} onClick={start}>
-                {busy && <LoaderCircle className="spin" size={22} aria-hidden />}
-                <span aria-live="polite">{phase.kind === 'locating' ? '定位中' : phase.kind === 'sending' ? '送出中' : '簽到'}</span>
+              <button type="button" className="button primary xlarge" disabled={busy || loading} onClick={start}>
+                {(busy || loading) && <LoaderCircle className="spin" size={22} aria-hidden />}
+                <span aria-live="polite">{busy ? '送出中' : loading ? '載入中' : '簽到'}</span>
               </button>
             )}
-            <p className="hint">
-              按下後取得一次定位，用來判斷是否在學校附近，不保存精確座標。簽到採信任制，請只為自己簽到。找不到姓名時，請洽人事主任。
-            </p>
-
-            <InstallHint />
-            <details className="disclosure demo">
-              <summary>原型工具：定位與網路</summary>
-              <div>
-                <fieldset className="scenario">
-                  <legend>定位結果</legend>
-                  {([...Object.entries(LOCATION_SCENARIOS).map(([k, v]) => [k, v.label]), ['device', '本機實測']] as [LocationSource, string][]).map(([key, label]) => (
-                    <label key={key}>
-                      <input type="radio" name="scenario" checked={source === key} disabled={busy} onChange={() => { setSource(key); reset() }} />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                </fieldset>
-                <p className="hint">「本機實測」會讀取這台裝置的真實位置，只在這個分頁計算。測試地點預設在海上，請先由主任端的設定改為你的位置。</p>
-                <fieldset className="scenario">
-                  <legend>網路</legend>
-                  {NETWORKS.map(([key, label]) => (
-                    <label key={key}>
-                      <input type="radio" name="network" checked={network === key} disabled={busy} onChange={() => { setNetwork(key); server.demo.network = key }} />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                </fieldset>
-              </div>
-            </details>
           </section>
+        </div>
+
+        {day > 0 && info && (
+          <Link className="day-progress" to="/journey">
+            <span>實習第 {day} 天，共 {info.days.length} 天</span>
+            <progress className="journey-bar" value={day} max={info.days.length} aria-hidden />
+          </Link>
         )}
+        <Quote {...quote} />
+        <p className="hint">簽到採信任制，請只為自己簽到。不需要登入，也不會讀取定位。找不到姓名時，請洽人事主任。</p>
+
+        <div>
+          <InstallHint />
+          <details className="disclosure demo">
+            <summary>原型工具：網路與日期</summary>
+            <div>
+              <fieldset className="scenario">
+                <legend>模擬網路</legend>
+                {NETWORKS.map(([key, label]) => (
+                  <label key={key}>
+                    <input type="radio" name="network" checked={network === key} disabled={busy} onChange={() => { setNetwork(key); server.demo.network = key }} />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </fieldset>
+              {nextDay && <button type="button" className="button secondary" onClick={() => { demoClock.set(nextDay, DEMO_TIME); reset() }}>換到下一個實習日 {DEMO_TIME}</button>}
+              <p className="hint">示範日 3/24 部分人員已有紀錄，換到下一個實習日即可全部重新測試。</p>
+            </div>
+          </details>
+        </div>
         <Link className="director-link" to="/director">人事主任登入</Link>
       </main>
     </PublicShell>
@@ -281,37 +274,29 @@ function Receipt({ receipt, className, name, newBadges, quote, refer, onBack, on
 }) {
   const at = new Date(receipt.checkedInAt)
   const date = formatLongDate(toDateString(at))
-  const review = receipt.status === 'gps_issue'
-  const status = review ? '待主任確認' : STATUS_LABEL[receipt.status]
   return (
     <>
       <section className="receipt" ref={refer} tabIndex={-1} aria-labelledby="receipt-title">
-        {review ? <MapPinOff className="receipt-icon gps" size={44} aria-hidden /> : <CircleCheck className="receipt-icon" size={44} aria-hidden />}
-        {!review && <p className="greeting" lang="en">Good morning, Teacher!</p>}
-        <h1 id="receipt-title">{review ? '已送出，待主任確認' : '簽到成功'}</h1>
+        <CircleCheck className="receipt-icon" size={48} aria-hidden />
+        <h1 id="receipt-title">簽到成功</h1>
         <p className="receipt-time">{toTimeString(at)}</p>
         <p className="receipt-who"><ClassPlaque name={className} /><strong>{name}</strong></p>
-        {review && <p>簽到時間已保留，請向人事主任說明。如果已到校，也可以重新簽到。</p>}
-        <dl className="voucher">
-          <div><dt>日期</dt><dd>{date}</dd></div>
-          <div><dt>紀錄</dt><dd>{status}</dd></div>
-          <div><dt>憑證編號</dt><dd className="voucher-code">{receipt.code}</dd></div>
-        </dl>
-        <p className="hint">編號可供主任查對。憑證只在這個畫面顯示，需要時請截圖或複製。</p>
+        <p>{date}</p>
+        <p className="voucher">憑證編號 <span className="voucher-code">{receipt.code}</span></p>
         <button
           type="button" className="button secondary large"
-          onClick={() => onCopy(`【測試資料】RollCall GO! 簽到憑證\n${date} ${toTimeString(at)}\n${className} 班 ${name}（${status}）\n憑證編號 ${receipt.code}`, '簽到憑證')}
+          onClick={() => onCopy(`【測試資料】RollCall GO! 簽到憑證\n${date} ${toTimeString(at)}\n${className} 班 ${name}（已簽到）\n憑證編號 ${receipt.code}`, '簽到憑證')}
         ><Copy size={16} aria-hidden />複製憑證</button>
-        <button type="button" className="button large" onClick={onBack}>{review ? '重新簽到' : '回到簽到頁'}</button>
       </section>
+      <Quote {...quote} />
       {newBadges.length > 0 && (
         <section className="new-badges" aria-labelledby="new-badge-title">
           <h2 id="new-badge-title">旅程新紀念</h2>
           {newBadges.map((b) => <Badge key={b.id} badge={b} earned />)}
         </section>
       )}
-      {!review && <Quote {...quote} />}
       <Link className="button secondary large" to="/journey">查看 My Teaching Journey</Link>
+      <button type="button" className="button large" onClick={onBack}>回到簽到頁</button>
     </>
   )
 }

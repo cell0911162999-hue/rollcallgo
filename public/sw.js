@@ -1,6 +1,6 @@
 // 只快取同網域的介面檔案，讓收訊不佳時仍能開啟畫面。
 // 簽到與後端請求（非 GET 或跨網域）一律不經過快取，離線時不會顯示簽到成功。
-const CACHE = 'rollcallgo-shell-v1'
+const CACHE = 'rollcallgo-shell-v2'
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

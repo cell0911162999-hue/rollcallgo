@@ -1,48 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { createMockSnapshot, DEMO_DATE } from '../data/mock'
-import { detectInAppBrowser } from '../services/location'
 import { buildRows, internshipDays } from './attendance'
 import { briefing, dailySummary } from './briefing'
-import { distanceM, evaluateLocation, validateGeofence } from './geofence'
 import { BADGES, earnedBadges, journeyState, QUOTES } from './journey'
 import { taipeiDate } from './time'
 
 const data = createMockSnapshot()
 const s = data.settings
 
-describe('地理圍欄', () => {
-  it('Haversine 距離', () => {
-    expect(distanceM(0, 0, 0.01, 0)).toBe(1112)
-    expect(distanceM(0, 179.999, 0, -179.999)).toBe(222) // 跨越換日線
-  })
-  it('未設定座標時不猜測位置', () => {
-    expect(evaluateLocation({ kind: 'position', latitude: 0, longitude: 0, accuracyM: 5 }, { ...s, latitude: null, longitude: null }))
-      .toEqual({ verdict: 'not_configured' })
-  })
-  it('設定驗證', () => {
-    expect(validateGeofence(s)).toEqual([])
-    expect(validateGeofence({ ...s, latitude: null })).toHaveLength(1)
-    expect(validateGeofence({ ...s, maxAccuracyM: 200 })).toHaveLength(1)
-    expect(validateGeofence({ ...s, latitude: null, longitude: null, locationConfirmed: true })).toHaveLength(1)
-  })
-  it('辨識內建瀏覽器', () => {
-    expect(detectInAppBrowser('Mozilla/5.0 (iPhone) AppleWebKit Safari Line/14.0.0')).toBe('LINE')
-    expect(detectInAppBrowser('Mozilla/5.0 (Linux; Android 14) Chrome/120.0 Mobile Safari/537.36')).toBeNull()
-    expect(detectInAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Version/17.0 Mobile Safari/604.1')).toBeNull()
-  })
-})
-
 describe('晨間簡報', () => {
-  const rows = buildRows(data, DEMO_DATE, DEMO_DATE, taipeiDate(DEMO_DATE, '08:20'))
-  it('實到不計入定位待確認者', () => {
-    expect(briefing(rows)).toMatchObject({ expected: 8, arrived: 5, present: 4, late: 1, missing: 1, leave: 1, review: 1, settled: false })
+  const rows = buildRows(data, DEMO_DATE, DEMO_DATE, taipeiDate(DEMO_DATE, '07:10'))
+  it('四種狀態人數', () => {
+    expect(briefing(rows)).toMatchObject({ expected: 8, present: 4, missing: 3, leave: 1, absent: 0, settled: false })
   })
   it('摘要標示測試資料，且不含聯絡資料與請假事由', () => {
     const text = dailySummary({ schoolName: '學校', date: DEMO_DATE, rows, contactLogs: [], note: '', isTest: true })
     expect(text).toContain('【測試資料】')
-    expect(text).toContain('未簽到：101 陳柏睿（尚未聯繫）')
+    expect(text).toContain('未簽到：101 陳柏睿（尚未聯繫）、201 張語彤')
     expect(text).toContain('請假：202 王思妤')
-    expect(text).not.toMatch(/病假|0900|@/)
+    expect(text).not.toMatch(/事假|0900|@/)
   })
 })
 

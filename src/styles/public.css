@@ -1,0 +1,91 @@
+/* 免登入簽到。手機直向一個畫面內完成，不需捲動 */
+.check-in { display: grid; gap: 18px; max-width: 460px; margin: 0 auto; padding: 14px calc(16px + var(--safe-r)) calc(32px + var(--safe-b)) calc(16px + var(--safe-l)); }
+.check-in > * { min-width: 0; }
+.check-in-main { display: grid; gap: 12px; }
+.check-in h1 { font-size: 1.25rem; }
+.returning h1 { font-size: 1.75rem; overflow-wrap: anywhere; }
+.clock p:not(.clock-time) { color: var(--muted); }
+.clock-time { font-size: clamp(2.5rem, 13vw, 3.5rem); line-height: 1.15; font-weight: 700; color: var(--teal); letter-spacing: -0.01em; }
+.check-in-form { display: grid; gap: 12px; align-content: start; }
+.check-in-form .field { gap: 2px; }
+.check-in-form .field select { min-height: 48px; font-size: 1.125rem; }
+.window-note { padding: 6px 12px; background: var(--mint-soft); border-left: 4px solid var(--teal); }
+.identity { display: flex; align-items: center; justify-content: space-between; }
+.identity .button { padding-inline: 8px; text-decoration: underline; text-underline-offset: 3px; }
+.returning .xlarge { min-height: 64px; }
+.day-progress { display: grid; gap: 6px; padding: 6px 0; color: var(--teal); font-weight: 600; text-decoration: none; }
+.day-progress .journey-bar { margin: 0; }
+.director-link { justify-self: center; padding: 10px; color: var(--teal); text-underline-offset: 3px; }
+.scenario { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.scenario legend { float: left; grid-column: 1 / -1; font-size: 0.875rem; }
+.scenario label span { padding: 0 4px; }
+@media (max-width: 350px), (max-height: 600px) {
+  .check-in-main, .check-in-form { gap: 8px; }
+  .clock-time { font-size: 2rem; }
+  .check-in { padding-top: 10px; }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .check-in { max-width: 860px; }
+  .check-in-main { grid-template-columns: 1fr 1.2fr; gap: 24px; align-items: start; }
+  .check-in-form { grid-template-columns: 1fr 1fr; }
+  .check-in-form > :not(.field) { grid-column: 1 / -1; }
+  .check-in-form .window-note { padding-block: 2px; }
+  .public-nav a { min-height: 44px; padding-block: 7px 4px; }
+  .receipt { grid-template-columns: auto 1fr; justify-items: start; column-gap: 20px; padding: 12px 20px; }
+  .receipt-icon { grid-row: span 2; align-self: center; }
+  .receipt .button { grid-column: 1 / -1; }
+}
+
+.receipt { display: grid; justify-items: center; gap: 6px; padding: 20px; text-align: center; background: var(--surface); border: 1px solid var(--line); border-top: 5px solid var(--present); }
+.receipt h1 { font-size: 1.625rem; color: var(--present); }
+.receipt:focus, .outcome:focus { outline: none; }
+.receipt-icon { color: var(--present); animation: settle 0.45s ease-out; }
+.receipt-time { font-size: 3rem; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
+.receipt-who { display: flex; align-items: center; gap: 12px; font-size: 1.25rem; }
+.receipt .button { margin-top: 6px; }
+.voucher { color: var(--muted); }
+.voucher-code { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
+@keyframes settle { from { opacity: 0; transform: scale(0.7); } }
+.outcome { display: grid; gap: 8px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-top: 5px solid var(--warn); }
+.outcome > svg { color: var(--warn); }
+.check-in > .button { text-decoration: none; }
+
+/* 實習旅程 */
+.public-nav { display: flex; justify-content: center; background: var(--surface); border-bottom: 1px solid var(--line); }
+.public-nav a { flex: 1; max-width: 230px; min-height: 44px; padding: 9px 8px 6px; text-align: center; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; }
+.public-nav a.active { color: var(--teal); font-weight: 700; border-color: var(--teal); }
+.journey { display: grid; gap: 28px; max-width: 640px; margin: 0 auto; padding: 24px calc(16px + var(--safe-r)) 48px calc(16px + var(--safe-l)); }
+.journey > * { min-width: 0; }
+.journey-title { font-size: 1.625rem; line-height: 1.3; color: var(--teal); }
+.journey header p { font-size: 1.125rem; font-weight: 600; }
+.journey-bar { appearance: none; display: block; width: 100%; height: 10px; margin-bottom: 14px; border: 0; background: var(--line); }
+.journey-bar::-webkit-progress-bar { background: var(--line); }
+.journey-bar::-webkit-progress-value { background: var(--teal); }
+.journey-bar::-moz-progress-bar { background: var(--teal); }
+.journey-weeks, .journey-weeks ol { margin: 0; padding: 0; list-style: none; }
+.journey-weeks > li { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 8px; padding: 4px 0; }
+.journey-weeks > li > span { font-size: 0.875rem; color: var(--muted); }
+.journey-weeks ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.journey-weeks ol li { padding: 8px 0; text-align: center; font-size: 0.9375rem; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 3px; }
+.journey-weeks ol .passed { background: var(--mint-soft); border-color: transparent; color: var(--teal); }
+.journey-weeks ol .current { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 700; box-shadow: inset 0 -4px 0 var(--mint); }
+.journey .hint { margin-top: 10px; }
+.quote { margin: 0; padding: 4px 0 4px 18px; border-left: 4px solid var(--mint); }
+.quote blockquote { margin: 0; }
+.quote [lang='en'] { font-size: 1.1875rem; line-height: 1.45; font-weight: 600; color: var(--teal); }
+.keepsakes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.keepsakes li { display: grid; }
+.keepsake { display: grid; align-content: start; gap: 6px; padding: 14px; background: transparent; border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--muted); }
+.keepsake.earned { background: var(--surface); border: 1px solid var(--line); color: var(--text); }
+.keepsake-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 3px; background: var(--line); color: var(--muted); }
+.earned .keepsake-icon { background: var(--teal); color: var(--mint); box-shadow: inset 0 -4px 0 var(--mint); }
+.keepsake p { display: grid; line-height: 1.4; }
+.keepsake small { font-size: 0.875rem; }
+.new-badges { display: grid; gap: 10px; }
+.finale { display: grid; gap: 14px; padding: 32px 24px; background: var(--teal); color: #fff; border-bottom: 8px solid var(--mint); }
+.finale > [lang='en'] { color: var(--mint); font-weight: 600; font-size: 1.125rem; }
+.finale h1 { font-size: 2.25rem; }
+.finale .quote [lang='en'] { color: #fff; }
+.finale-school { font-weight: 600; }
+.finale-note { font-size: 0.875rem; color: #d5e8ed; }
+

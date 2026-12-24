@@ -1,10 +1,16 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppMode, Snapshot } from '../domain/types'
 import { SessionError, type DirectorApi, type Server } from '../services/api'
 import { demoClock } from '../services/clock'
 import { createMockServer } from '../services/mockServer'
 
 const server: Server = createMockServer(demoClock.now)
+
+export interface LiveState {
+  connected: boolean
+  updatedAt: Date | null
+  reconnect(): Promise<void>
+}
 
 interface AppState {
   server: Server
@@ -14,6 +20,7 @@ interface AppState {
   mode: AppMode
   setMode(mode: AppMode): void
   data: Snapshot | null
+  live: LiveState
   /** 主任端資料存取；只能在登入後的頁面使用 */
   api: DirectorApi
   /** 執行寫入後重新載入；成功時顯示訊息，失敗時顯示原因並回傳 false */
@@ -55,9 +62,56 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null)
   const [data, setData] = useState<Snapshot | null>(null)
   const [mode, setMode] = useState<AppMode>('test')
+  const [connected, setConnected] = useState(false)
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
+  const loadSeq = useRef(0)
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null)
 
   const notify = useCallback((text: string) => setToast({ id: Date.now(), text }), [])
+
+  const clear = useCallback(() => {
+    loadSeq.current++
+    setToken(null)
+    setData(null)
+  }, [])
+
+  /** 同時有多次載入時，只採用最後一次，避免舊資料蓋掉新資料 */
+  const refresh = useCallback(async (activeToken: string) => {
+    const seq = ++loadSeq.current
+    const next = await server.director(activeToken).load()
+    if (seq !== loadSeq.current) return
+    setData(next)
+    setUpdatedAt(demoClock.now())
+  }, [])
+
+  const reconnect = useCallback(async () => {
+    if (!token) return
+    try {
+      await server.realtime.reconnect()
+      await refresh(token)
+    } catch (error) {
+      if (error instanceof SessionError) clear()
+      setConnected(false)
+      notify('目前無法連線，請檢查網路後再試')
+    }
+  }, [token, refresh, clear, notify])
+
+  useEffect(() => {
+    if (!token) return
+    const unsubscribe = server.realtime.subscribe({
+      onStatus: setConnected,
+      onChange: () => void refresh(token).catch((error) => (error instanceof SessionError ? clear() : setConnected(false))),
+    })
+    const offline = () => setConnected(false)
+    const online = () => void reconnect()
+    window.addEventListener('offline', offline)
+    window.addEventListener('online', online)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('offline', offline)
+      window.removeEventListener('online', online)
+    }
+  }, [token, refresh, reconnect, clear])
 
   useEffect(() => {
     if (!toast) return
@@ -67,15 +121,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppState>(() => {
     const api = server.director(token ?? '')
-    const clear = () => {
-      setToken(null)
-      setData(null)
-    }
     return {
       server, signedIn: token !== null && data !== null, mode, setMode, data, api, notify,
+      live: { connected, updatedAt, reconnect },
       async signIn(account, password) {
         const next = await server.signIn(account, password)
-        setData(await server.director(next).load())
+        await refresh(next)
         setMode('test')
         setToken(next)
       },
@@ -86,7 +137,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       async run(action, success) {
         try {
           await action()
-          setData(await api.load())
+          if (token) await refresh(token)
           if (success) notify(success)
           return true
         } catch (error) {
@@ -96,7 +147,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       },
     }
-  }, [token, mode, data, notify])
+  }, [token, mode, data, notify, connected, updatedAt, reconnect, refresh, clear])
 
   return (
     <Context.Provider value={value}>

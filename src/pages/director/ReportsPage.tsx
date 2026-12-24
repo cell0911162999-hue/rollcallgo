@@ -1,15 +1,14 @@
 import { Download } from 'lucide-react'
 import { useState } from 'react'
 import { rangeError, RecordFilters, type RangeFilter } from '../../components/RecordFilters'
-import { buildRows, internshipDays, STATUS_LABEL, summarize } from '../../domain/attendance'
-import { VERDICT_LABEL } from '../../domain/geofence'
+import { buildRows, internshipDays, STATUS_LABEL, STATUSES, summarize } from '../../domain/attendance'
 import { addDays, toDateString, toTimeString, weekday } from '../../domain/time'
 import type { AttendanceStatus } from '../../domain/types'
+import { StatusBadge } from '../../components/StatusBadge'
 import { downloadSheet, type Cell } from '../../services/excel'
 import { useApp, useData, useNow } from '../../state/AppState'
 
 type ReportType = 'summary' | 'detail'
-const COLUMNS: AttendanceStatus[] = ['present', 'late', 'missing', 'leave', 'gps_issue']
 const PREVIEW_ROWS = 10
 
 export function ReportsPage() {
@@ -33,25 +32,30 @@ export function ReportsPage() {
     .filter((r) => !range.className || r.intern.className === range.className)
 
   const header = type === 'summary'
-    ? ['班級', '姓名', '實習編號', '應到日數', ...COLUMNS.map((s) => STATUS_LABEL[s])]
-    : ['日期', '班級', '姓名', '實習編號', '簽到時間', '狀態', '定位結果', '距離（公尺）', '誤差（公尺）', '憑證編號', '備註']
+    ? ['班級', '姓名', '實習編號', '應到日數', ...STATUSES.map((s) => STATUS_LABEL[s])]
+    : ['日期', '班級', '姓名', '實習編號', '簽到時間', '狀態', '憑證編號', '備註']
   const body: Cell[][] = type === 'summary'
     ? summarize(rows).map(({ intern, days, counts }) => [
-        intern.className, intern.name, intern.code, days, ...COLUMNS.map((s) => counts[s]),
+        intern.className, intern.name, intern.code, days, ...STATUSES.map((s) => counts[s]),
       ])
     : rows.map((r) => [
         r.date, r.intern.className, r.intern.name, r.intern.code,
         r.record?.checkInAt ? toTimeString(new Date(r.record.checkInAt)) : '',
-        STATUS_LABEL[r.status], r.record?.verdict ? VERDICT_LABEL[r.record.verdict] : '',
-        r.record?.gps?.distanceM ?? '', r.record?.gps?.accuracyM ?? '', r.record?.receiptCode ?? '', r.record?.note ?? '',
+        STATUS_LABEL[r.status], r.record?.receiptCode ?? '', r.record?.note ?? '',
       ])
+
+  /** 狀態欄位對應的顏色；人數為 0 時不上色 */
+  const statusOf = (value: Cell, column: number): AttendanceStatus | undefined =>
+    type === 'detail'
+      ? (column === 5 ? STATUSES.find((s) => STATUS_LABEL[s] === value) : undefined)
+      : value ? STATUSES[column - 4] : undefined
 
   function download() {
     const label = type === 'summary' ? '出勤統計' : '出勤明細'
     void run(
       () => downloadSheet(`測試資料_${label}_${range.from}_${range.to}.xlsx`, label, [
         ['測試資料：人員與紀錄皆為虛構，不得作為正式出勤依據'], header, ...body,
-      ], 1),
+      ], { headerRow: 1, statusOf }),
       `已匯出${label}`,
     )
   }
@@ -89,7 +93,10 @@ export function ReportsPage() {
               <thead><tr>{header.map((h) => <th key={h}>{h}</th>)}</tr></thead>
               <tbody>
                 {body.slice(0, PREVIEW_ROWS).map((cells, i) => (
-                  <tr key={i}>{cells.map((c, j) => <td key={j}>{c}</td>)}</tr>
+                  <tr key={i}>{cells.map((c, j) => {
+                    const status = statusOf(c, j)
+                    return <td key={j}>{status && type === 'detail' ? <StatusBadge status={status} /> : status ? <strong className={`count status-${status}`}>{c}</strong> : c}</td>
+                  })}</tr>
                 ))}
               </tbody>
             </table>

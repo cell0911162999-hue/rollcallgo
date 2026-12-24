@@ -12,7 +12,6 @@ School: Taipei Municipal Minzu Elementary School (configurable).
 - React, TypeScript, Vite
 - GitHub Pages for frontend hosting
 - Supabase for Authentication, PostgreSQL, and Realtime
-- Geolocation API for attendance verification
 - Excel import/export
 
 ## Roles
@@ -30,8 +29,8 @@ School: Taipei Municipal Minzu Elementary School (configurable).
 8. Only directors may access full contact information.
 9. Use server-generated timestamps, not client timestamps.
 10. Record attendance changes in an audit log.
-11. Verify GPS at check-in, including reported accuracy.
-12. Never treat GPS as tamper-proof proof of physical presence.
+11. Do not collect location. Check-in requires no GPS.
+12. Never present a check-in as proof of identity or physical presence.
 13. Store no real student information in source code.
 14. Never commit passwords, service-role keys, or secrets.
 15. Implement secure server-side operations for sensitive writes.
@@ -44,34 +43,43 @@ personal account, and sign-in code designs. Do not reintroduce them.
 - Select class, then name, from dropdowns. Show only interns of the selected class.
 - The browser may remember the last selected class and name. Treat it as a convenience only,
   never as a verified identity.
-- Request GPS position and accuracy when the check-in button is pressed.
-- The backend validates internship date, check-in window, and location range, and records server time.
-- Allow one official check-in record per person per day. Only exception: a location-issue record
-  may be replaced by a later check-in within range on the same day; keep the original in the audit log.
+- No GPS or location permission. This replaces the earlier geofencing design. Do not reintroduce it.
+- The backend validates the internship date and check-in window, and records server time.
+- Default cutoff is 07:30 (director-adjustable). Self check-in closes at the cutoff.
+- There is no "late" status. Statuses are: checked in, not checked in, leave, and absent.
+  Absent is only ever set by the director, never inferred.
+- Allow one official check-in record per person per day.
 - After check-in, show a success message and the time of that check-in only.
 - Do not offer attendance history or reveal anyone's existing status on the public side.
-
 - Keep daily check-in to the fewest possible steps; a returning user should need one tap.
-- Show distinct states for locating, location failure, sending, success, and network failure.
+- Show distinct states for loading, sending, success, and network failure.
 - Show success only after the server confirms. Retries must be idempotent and never create duplicates.
 
-## Geofencing
-- Use the native Geolocation API only (no paid map APIs): enableHighAccuracy true, maximumAge 0,
-  15-second timeout.
-- Request location only when the user checks in or retries. Never track in the background.
-- Compute distance with the Haversine formula. The backend always recomputes it.
-- The director configures campus coordinates, radius, and accepted accuracy
-  (initial test values: 150 m radius, 50 m accuracy).
-- Never hard-code unverified campus coordinates. Official coordinates and radius require
-  director confirmation and an on-site test.
-- For low accuracy or positions near the boundary, offer a retry and a pending-review submission.
-- Store only the verification result, distance, and accuracy. Do not retain precise coordinates.
-- Support iOS Safari, Android Chrome, and the installed PWA. Direct in-app browser users to an
-  external browser when location is unavailable.
+## Mobile-first (Core Standard)
+Phones are the primary device for both interns and the director. The director must be able to run
+daily attendance entirely from a phone.
+- Design portrait phone layouts first, then extend to landscape, tablet, and desktop.
+  Never ship a shrunken desktop layout to phones.
+- Support iOS Safari, Android Chrome, the LINE in-app browser, and the installed PWA.
+  Do not force PWA installation or leaving LINE unless a real incompatibility occurs.
+- Verify at 320, 375, 390, 393, 414, 430, 768, 1024, and 1440 CSS px with no unnecessary horizontal scroll.
+- Touch targets are at least 44x44 CSS px; the main check-in button is 56-64 px tall.
+- Form text is at least 16 px. Never disable user zoom. Never depend on hover.
+- Intern check-in fits one phone screen without scrolling. Returning users see only a greeting and
+  the main button above the fold.
+- Director: sticky attendance counters, collapsible class cards (incomplete classes first and expanded),
+  bottom sheet for per-person actions, bottom navigation (side navigation on desktop).
+- Live updates must not reorder, collapse, or interrupt what the director is doing.
+- Status colors: checked in green, not checked in red, leave blue, absent grey. Always pair color with
+  an icon and text. Meet WCAG AA contrast; support screen readers and keyboards.
+- Respect safe-area insets and use dvh/svh. Fixed elements must not cover forms or primary buttons.
+- Never cache attendance data in the service worker, and never show success while offline.
+- Keep the check-in bundle small; load director code on demand.
+- Report emulated tests as emulated. Never claim physical-device testing that was not done.
 
 ## Gamification
 - Theme: professional growth of teachers. Keep it mature and restrained; respect reduced motion.
-- No individual rankings, no public lateness, and no penalty for approved leave.
+- No individual rankings and no penalty for approved leave.
 - Achievements are local keepsakes on the device, clearly separated from official records.
   Never expose attendance history to support them.
 - Gamification must not compromise security, accuracy, or ease of use.
@@ -82,11 +90,11 @@ personal account, and sign-in code designs. Do not reintroduce them.
 
 ## Public Data and Anonymous Access
 - Expose only consented names, class, and the minimum identifier needed to check in.
-- Never expose phone, email, location history, or attendance records publicly.
+- Never expose phone, email, or attendance records publicly.
 - Anonymous users must not read, insert, update, or delete table rows directly.
 - Handle anonymous check-in through a restricted backend function with input validation,
   rate limiting, and duplicate prevention.
-- Do not claim that GPS fully prevents checking in for someone else.
+- Do not claim the system prevents checking in for someone else.
 - Never put administrator passwords or secret keys in public code.
 
 ## Development Rules

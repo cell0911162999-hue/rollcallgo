@@ -9,16 +9,25 @@
   --muted: #49636e;
   --line: #d3e0e4;
   --line-strong: #7d98a3;
-  --missing: #a61b1b;
-  --missing-bg: #fde9e7;
-  --gps: #6a3699;
-  --gps-bg: #f2eafa;
-  --late: #7e4400;
-  --late-bg: #fff0d4;
-  --leave: #3b5560;
-  --leave-bg: #e5edf0;
-  --present: #0b5f51;
-  --present-bg: #dcf8f1;
+  /* 出勤狀態。紅色只用於主任端尚待處理的未簽到 */
+  --present: #16803c;
+  --present-bg: #eaf7ee;
+  --present-line: #a9dbb8;
+  --missing: #c62828;
+  --missing-bg: #fdebeb;
+  --missing-line: #f0b4b4;
+  --leave: #2563eb;
+  --leave-bg: #edf3ff;
+  --leave-line: #b7cdfb;
+  --absent: #64748b;
+  --absent-bg: #f8fafc;
+  --absent-line: #cbd5e1;
+  /* 表單錯誤與網路提示 */
+  --warn: #7a4300;
+  --warn-bg: #fff3dc;
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
   --radius: 6px;
   --nav-height: 64px;
   font-family: 'PingFang TC', 'Microsoft JhengHei UI', 'Microsoft JhengHei', 'Noto Sans TC', 'Noto Sans CJK TC', system-ui, sans-serif;
@@ -27,6 +36,12 @@
   line-height: 1.6;
   -webkit-text-size-adjust: 100%;
 }
+html.modal-open { overflow: hidden; }
+
+.status-present { --c: var(--present); --c-bg: var(--present-bg); --c-line: var(--present-line); }
+.status-missing { --c: var(--missing); --c-bg: var(--missing-bg); --c-line: var(--missing-line); }
+.status-leave { --c: var(--leave); --c-bg: var(--leave-bg); --c-line: var(--leave-line); }
+.status-absent { --c: var(--absent); --c-bg: var(--absent-bg); --c-line: var(--absent-line); }
 
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; font-size: 1rem; }
@@ -36,6 +51,7 @@ fieldset { border: 0; min-width: 0; }
 h1 { font-size: 1.75rem; line-height: 1.3; font-weight: 700; }
 h2 { font-size: 1.125rem; line-height: 1.4; font-weight: 700; }
 button, input, select, textarea { font: inherit; color: inherit; }
+button, summary, a, label { touch-action: manipulation; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 table, time, input, .clock-time, .person-time, .record-time, .plaque-number { font-variant-numeric: tabular-nums; }

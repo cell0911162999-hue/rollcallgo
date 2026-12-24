@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockSnapshot, DEMO_DATE } from '../data/mock'
-import { buildRows, checkInStatus, groupByClass, isInternshipDay, validateSettings, windowState } from './attendance'
+import { buildRows, classState, groupByClass, isInternshipDay, validateSettings, windowState } from './attendance'
 import { taipeiDate, toDateString } from './time'
 
 const data = createMockSnapshot()
@@ -23,27 +23,28 @@ describe('日期與時區', () => {
 })
 
 describe('簽到判定', () => {
-  it.each([
-    ['07:19', 'before'], ['07:20', 'on_time'], ['07:50', 'on_time'],
-    ['07:51', 'late'], ['08:40', 'late'], ['08:41', 'closed'],
-  ])('%s 為 %s', (time, state) => expect(windowState(at(time), s)).toBe(state))
-
+  it.each([['06:29', 'before'], ['06:30', 'open'], ['07:30', 'open'], ['07:31', 'closed']])(
+    '%s 為 %s', (time, state) => expect(windowState(at(time), s)).toBe(state))
 })
 
 describe('出勤總覽', () => {
-  it('示範日呈現五種狀態，未簽到班級最前，定位異常次之', () => {
-    const rows = buildRows(data, DEMO_DATE, DEMO_DATE, at('08:20'))
-    expect(new Set(rows.map((r) => r.status))).toEqual(new Set(['present', 'missing', 'late', 'gps_issue', 'leave']))
-    expect(groupByClass(rows).map((g) => g.className)).toEqual(['101', '201', '102', '202'])
+  it('未簽到人數多的班級最前，沒有遲到狀態', () => {
+    const rows = buildRows(data, DEMO_DATE, DEMO_DATE, at('07:10'))
+    expect(new Set(rows.map((r) => r.status))).toEqual(new Set(['present', 'missing', 'leave']))
+    expect(groupByClass(rows).map((g) => [g.className, g.missing])).toEqual([['201', 2], ['101', 1], ['102', 0], ['202', 0]])
   })
-  it('準時截止前不列為未簽到，也不顯示未來的簽到', () => {
-    const rows = buildRows(data, DEMO_DATE, DEMO_DATE, at('07:30'))
-    expect(rows.filter((r) => r.status === 'pending')).toHaveLength(7)
+  it('班內未簽到者在前；有人請假時不稱為全員到齊', () => {
+    const groups = groupByClass(buildRows(data, DEMO_DATE, DEMO_DATE, at('07:10')))
+    expect(groups[1]!.rows.map((r) => r.intern.name)).toEqual(['陳柏睿', '林予安'])
+    expect(groups.map((g) => classState(g.rows))).toEqual(['incomplete', 'incomplete', 'all_present', 'complete'])
   })
-  it('截止前，尚未到齊的班級排在已到齊的班級前面', () => {
-    const rows = buildRows(data, DEMO_DATE, DEMO_DATE, at('07:45'))
-    const order = groupByClass(rows).map((g) => g.rows.some((r) => r.status === 'pending'))
-    expect(order).toEqual([...order].sort((a, b) => Number(b) - Number(a)))
+  it('截止後仍為未簽到，不自動判定缺席', () => {
+    const rows = buildRows(data, DEMO_DATE, DEMO_DATE, at('12:00'))
+    expect(rows.filter((r) => r.status === 'missing')).toHaveLength(3)
+    expect(rows.some((r) => r.status === 'absent')).toBe(false)
+  })
+  it('不顯示尚未發生的簽到', () => {
+    expect(buildRows(data, DEMO_DATE, DEMO_DATE, at('06:30')).filter((r) => r.status === 'present')).toHaveLength(0)
   })
   it('不產生未來日期', () => {
     expect(buildRows(data, DEMO_DATE, '2027-04-02', at('08:20'))).toHaveLength(8)
@@ -57,12 +58,5 @@ describe('出勤總覽', () => {
 it('設定驗證會擋下順序錯誤與空白數值', () => {
   expect(validateSettings(s)).toEqual([])
   expect(validateSettings({ ...s, endDate: '2027-03-01' })).toHaveLength(1)
-  expect(validateSettings({ ...s, onTimeUntil: '07:00' })).toHaveLength(1)
-  expect(validateSettings({ ...s, radiusM: NaN })).toHaveLength(1)
-})
-
-it('定位未通過一律記為定位異常', () => {
-  expect(checkInStatus('late', true)).toBe('late')
-  expect(checkInStatus('on_time', true)).toBe('present')
-  expect(checkInStatus('on_time', false)).toBe('gps_issue')
+  expect(validateSettings({ ...s, closesAt: '06:00' })).toHaveLength(1)
 })

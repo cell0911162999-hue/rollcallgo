@@ -5,7 +5,7 @@ export function InstallHint() {
   if (isStandalone()) return null
   return (
     <details className="disclosure">
-      <summary>加入手機主畫面，下次一點就開</summary>
+      <summary>加入手機主畫面（選用）</summary>
       <div>
         {install ? <button type="button" className="button secondary" onClick={install}>加入主畫面</button> : (
           <ul>

@@ -23,7 +23,7 @@ export function RosterPage() {
   return (
     <div className="page">
       <header className="page-header">
-        <div><h1>實習生名冊</h1><p>點名中 {active} 人，共 {classes.length} 班</p></div>
+        <div><h1>實習名冊</h1><p>點名中 {active} 人，共 {classes.length} 班</p></div>
         <div className="header-actions">
           <button type="button" className="button secondary" onClick={() => setDialog('import')}><FileUp size={18} aria-hidden />匯入 Excel</button>
           <button type="button" className="button primary" onClick={() => setDialog('create')}><UserPlus size={18} aria-hidden />新增實習生</button>

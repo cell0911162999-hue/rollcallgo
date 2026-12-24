@@ -16,7 +16,7 @@ export function CloseDayPanel({ date, rows, day }: { date: DateString; rows: Att
   const [note, setNote] = useState(closure?.note ?? '')
   const [acknowledged, setAcknowledged] = useState(false)
 
-  const unresolved = day.issues.length
+  const unresolved = day.missing
   const waiting = !day.settled && windowState(now, settings) !== 'closed'
   const blocked = waiting || (unresolved > 0 && (!acknowledged || !note.trim()))
   const summary = dailySummary({
@@ -28,22 +28,22 @@ export function CloseDayPanel({ date, rows, day }: { date: DateString; rows: Att
       <h2 id="close-heading">每日結案</h2>
       {closure ? (
         <>
-          <p className="closed-line">已於 {toTimeString(new Date(closure.closedAt))} 結案{closure.unresolved > 0 && `，${closure.unresolved} 人待後續處理`}。</p>
+          <p className="closed-line">已於 {toTimeString(new Date(closure.closedAt))} 結案{closure.unresolved > 0 && `，${closure.unresolved} 人未簽到`}。</p>
           {closure.note && <p>備註：{closure.note}</p>}
           <p className="hint">之後若修正今日出勤，會自動重新開啟，需再次結案。</p>
         </>
       ) : (
         <>
           <label className="field">
-            <span>今日行政備註{unresolved > 0 && <em>仍有異常時必填</em>}</span>
+            <span>今日行政備註{unresolved > 0 && <em>仍有人未簽到時必填</em>}</span>
             <textarea rows={2} maxLength={MAX_REASON} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
           {waiting ? (
-            <p className="hint">全部確認完畢，或 {settings.closesAt} 停止簽到後即可結案。</p>
+            <p className="hint">全部確認完畢，或 {settings.closesAt} 簽到截止後即可結案。</p>
           ) : unresolved > 0 && (
             <label className="check">
               <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />
-              <span>我已知悉還有 {unresolved} 人的異常尚未處理</span>
+              <span>我已知悉還有 {unresolved} 人未簽到</span>
             </label>
           )}
           <button type="button" className="button primary large" disabled={blocked} onClick={() => run(() => api.closeDay(note, acknowledged), '今日已結案')}>
