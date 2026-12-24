@@ -1,16 +1,20 @@
+import { Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { rangeError, RecordFilters, type RangeFilter } from '../../components/RecordFilters'
 import { StatusBadge } from '../../components/StatusBadge'
-import { buildRows, STATUS_LABEL, STATUS_PRIORITY } from '../../domain/attendance'
+import { buildRows, STATUS_LABEL, STATUS_PRIORITY, type AttendanceRow } from '../../domain/attendance'
 import { formatShortDate, toDateString, toTimeString } from '../../domain/time'
 import type { AttendanceStatus } from '../../domain/types'
 import { useData, useNow } from '../../state/AppState'
+
+import { AdjustDialog } from './AdjustDialog'
 
 export function HistoryPage() {
   const data = useData()
   const now = useNow()
   const [range, setRange] = useState<RangeFilter>({ from: data.settings.startDate, to: toDateString(now), className: '' })
   const [status, setStatus] = useState<AttendanceStatus | ''>('')
+  const [adjusting, setAdjusting] = useState<AttendanceRow | null>(null)
   const [name, setName] = useState('')
 
   const error = rangeError(range)
@@ -38,7 +42,7 @@ export function HistoryPage() {
         <p className="empty-line">這個條件下沒有紀錄。請放寬日期或狀態。</p>
       ) : (
         <table className="data-table stack">
-          <thead><tr><th>日期</th><th>班級</th><th>姓名</th><th>簽到時間</th><th>狀態</th><th>定位</th><th>備註</th></tr></thead>
+          <thead><tr><th>日期</th><th>班級</th><th>姓名</th><th>簽到時間</th><th>狀態</th><th>定位</th><th>備註</th><th><span className="sr-only">操作</span></th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={`${r.intern.id}-${r.date}`}>
@@ -48,12 +52,16 @@ export function HistoryPage() {
                 <td data-label="簽到時間">{r.record?.checkInAt ? toTimeString(new Date(r.record.checkInAt)) : '--:--'}</td>
                 <td data-label="狀態"><StatusBadge status={r.status} /></td>
                 <td data-label="定位">{r.record?.gps ? `${r.record.gps.distanceM} 公尺（±${r.record.gps.accuracyM}）` : '無'}</td>
-                <td data-label="備註">{r.record?.note || '無'}</td>
+                <td data-label="備註" className="cell-note">{r.record?.note || '無'}</td>
+                <td className="cell-action">
+                  <button type="button" className="button secondary" onClick={() => setAdjusting(r)} aria-label={`調整 ${r.intern.name} ${formatShortDate(r.date)} 的出勤`}><Pencil size={16} aria-hidden />調整</button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {adjusting && <AdjustDialog row={adjusting} onClose={() => setAdjusting(null)} />}
     </div>
   )
 }

@@ -6,9 +6,9 @@
 .page > .hint { margin-top: 12px; }
 .page > h2 { margin-bottom: 10px; }
 @media (min-width: 760px) {
-  .filters { display: flex; }
+  .filters { display: flex; flex-wrap: wrap; }
   .filters .field { width: 172px; }
-  .filters .grow { flex: 1; max-width: 360px; }
+  .filters .grow { flex: 1; min-width: 220px; max-width: 360px; }
   .page > .segmented { max-width: 360px; }
 }
 
@@ -49,18 +49,22 @@
 .person-name { font-size: 1.0625rem; font-weight: 600; }
 .person-time { color: var(--muted); }
 .person-note { font-size: 0.875rem; color: var(--muted); }
-.person-note:empty, .person-action:empty { display: none; }
+.person-note:empty { display: none; }
+.person-action { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.person-action .icon-button { color: var(--teal); }
 @media (max-width: 619px) {
-  .people li { grid-template-columns: 1fr auto; }
-  .people .badge { grid-column: 1; }
   .person-note { grid-column: 1 / -1; }
-  .person-action { grid-column: 2; grid-row: 1 / span 2; }
-  /* 需要聯繫者右側改放按鈕，時間省略 */
-  .people li:has(.person-action:not(:empty)) .person-time { display: none; }
+  .person-action { grid-row: 1; }
+  .people li { grid-template-columns: 1fr auto; }
+  .person-name { white-space: nowrap; }
+  /* 標籤與時間共用第二列，標籤跨欄以免撐寬姓名欄 */
+  .people .badge { grid-row: 2; grid-column: 1 / -1; }
+  .person-time { grid-row: 2; grid-column: 2; justify-self: end; margin-right: 13px; }
+  .people .person-action { grid-column: 2; }
 }
 @media (min-width: 620px) {
   .people { gap: 4px; }
-  .people li { grid-template-columns: 5.5em 3.5em 104px 1fr 96px; min-height: 46px; }
+  .people li { grid-template-columns: 5.5em 3.5em 104px 1fr auto; min-height: 46px; }
   .person-action { grid-column: 5; justify-self: end; }
 }
 
@@ -139,3 +143,27 @@
 .record-list .badge { justify-self: end; }
 .record-time { color: var(--muted); }
 .record-note { grid-column: 1 / -1; font-size: 0.875rem; color: var(--muted); }
+
+/* 出勤調整與審核 */
+.adjust-current { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 16px 20px 0; }
+.text-button { grid-column: 1 / -1; justify-self: start; min-height: 44px; margin: -6px 0 -10px; padding: 0; border: 0; background: none; color: var(--teal); font-size: 0.9375rem; text-decoration: underline; text-underline-offset: 3px; }
+.review { display: grid; gap: 32px; }
+.review h2 { margin-bottom: 10px; }
+.request { display: grid; gap: 12px; padding: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.request + .request { margin-top: 12px; }
+.request h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 1.125rem; }
+.request h3 span { font-size: 0.9375rem; font-weight: 400; color: var(--muted); }
+.request-change { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.request blockquote { margin: 0; padding: 10px 14px; background: var(--bg); overflow-wrap: anywhere; }
+.request-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.audit-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line-strong); }
+.audit-list li { display: grid; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.audit-list time, .audit-list span { font-size: 0.875rem; color: var(--muted); }
+.review .hint { margin-top: 10px; }
+.data-table .cell-note { white-space: normal; min-width: 8em; }
+@media (min-width: 1000px) { .review { grid-template-columns: 1fr 1fr; gap: 40px; } }
+@media (max-width: 400px) {
+  .class-row { grid-template-columns: 68px 1fr; gap: 12px; }
+  .class-row .plaque { width: 68px; }
+  .class-row .plaque-number { font-size: 1.375rem; }
+}

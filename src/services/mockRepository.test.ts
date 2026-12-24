@@ -43,3 +43,34 @@ it('匯入時同編號更新、不重複建立', async () => {
   expect(interns.find((i) => i.code === 'T102-2')?.className).toBe('201')
   await expect(repo.saveIntern(draft)).rejects.toThrow('已存在')
 })
+
+it('主任調整須填原因，保留簽到時間並留下異動紀錄', async () => {
+  const gpsId = 'mock-t201-1'
+  await expect(repo.setAttendance(gpsId, DEMO_DATE, 'present', ' ')).rejects.toThrow('原因')
+  await repo.setAttendance(gpsId, DEMO_DATE, 'present', '現場確認')
+  const { records, audit } = await repo.load({ role: 'director' })
+  expect(records.find((r) => r.internId === gpsId && r.date === DEMO_DATE)).toMatchObject({
+    status: 'present', checkInAt: expect.any(String), gps: { distanceM: 860 },
+  })
+  expect(audit[0]).toMatchObject({ reason: '現場確認', summary: expect.stringContaining('定位異常改為準時') })
+})
+it('未來日期只能登記請假，非實習日不可調整', async () => {
+  await expect(repo.setAttendance(missingId, '2027-03-25', 'present', 'x')).rejects.toThrow('只能登記請假')
+  await repo.setAttendance(missingId, '2027-03-25', 'leave', '事假')
+  await expect(repo.setAttendance(missingId, '2027-03-27', 'leave', 'x')).rejects.toThrow('不是實習日')
+})
+it('更正申請核准後才生效，不可重複送出或重複審核', async () => {
+  const status = async () =>
+    (await repo.load({ role: 'director' })).records.find((r) => r.internId === missingId && r.date === DEMO_DATE)?.status
+  await repo.submitCorrection(missingId, DEMO_DATE, 'present', '忘記簽到')
+  expect(await status()).toBeUndefined()
+  await expect(repo.submitCorrection(missingId, DEMO_DATE, 'late', '再送')).rejects.toThrow('待審核')
+  const mine = await repo.load({ role: 'intern', internId: missingId })
+  expect(mine.corrections).toHaveLength(1)
+  expect(mine.audit).toEqual([])
+  const id = mine.corrections[0]!.id
+  await expect(repo.reviewCorrection(id, false, '')).rejects.toThrow('原因')
+  await repo.reviewCorrection(id, true, '')
+  expect(await status()).toBe('present')
+  await expect(repo.reviewCorrection(id, true, '')).rejects.toThrow('已經審核')
+})

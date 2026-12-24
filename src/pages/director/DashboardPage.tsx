@@ -1,4 +1,4 @@
-import { MessageCircle } from 'lucide-react'
+import { MessageCircle, Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { ClassPlaque } from '../../components/ClassPlaque'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -6,6 +6,7 @@ import { buildRows, countStatus, groupByClass, STATUS_LABEL, type AttendanceRow 
 import { formatLongDate, toDateString, toTimeString } from '../../domain/time'
 import type { AttendanceStatus } from '../../domain/types'
 import { useData, useNow } from '../../state/AppState'
+import { AdjustDialog } from './AdjustDialog'
 import { ContactDialog } from './ContactDialog'
 
 const FILTERS: AttendanceStatus[] = ['missing', 'gps_issue', 'late', 'pending', 'leave', 'present']
@@ -17,13 +18,14 @@ function headline(rows: AttendanceRow[]): string {
   if (missing) return `還有 ${missing} 人未簽到`
   if (issues) return `${issues} 人定位異常待確認`
   if (pending) return `${pending} 人尚待簽到`
-  return '今日全員到位'
+  return '今日出勤都已確認'
 }
 
 export function DashboardPage() {
   const data = useData()
   const now = useNow()
   const [filter, setFilter] = useState<AttendanceStatus | null>(null)
+  const [adjusting, setAdjusting] = useState<AttendanceRow | null>(null)
   const [contactId, setContactId] = useState<string | null>(null)
 
   const today = toDateString(now)
@@ -89,7 +91,11 @@ export function DashboardPage() {
                         {r.record?.note}
                         {contactedAt(r.intern.id) && ` 已聯繫 ${toTimeString(new Date(contactedAt(r.intern.id)!))}`}
                       </span>
-                      <span className="person-action">{(r.status === 'missing' || r.status === 'gps_issue') && contactButton(r)}</span>
+                      <span className="person-action">{(r.status === 'missing' || r.status === 'gps_issue') && contactButton(r)}
+                        <button type="button" className="icon-button" onClick={() => setAdjusting(r)} aria-label={`調整 ${r.intern.name} 的出勤`} title="調整出勤">
+                          <Pencil size={18} aria-hidden />
+                        </button>
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -119,6 +125,7 @@ export function DashboardPage() {
         </aside>
       </div>
 
+      {adjusting && <AdjustDialog row={adjusting} onClose={() => setAdjusting(null)} />}
       {contactRow && <ContactDialog row={contactRow} onClose={() => setContactId(null)} />}
     </div>
   )

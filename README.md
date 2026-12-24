@@ -1,8 +1,8 @@
 # RollCall GO! 到校・到位
 
-雙語實習生出勤管理系統。目前為 Phase 1：可操作的前端介面原型，只含虛構資料。
+雙語實習生出勤管理系統。目前為 Phase 2：前端介面原型，加上尚未連線的資料庫 migration。只含虛構資料。
 
-身分驗證、GPS 驗證、資料庫與跨裝置同步**都還沒有實作**，詳見 [後端串接規劃](docs/backend-plan.md)。
+畫面仍使用瀏覽器內的模擬資料。身分驗證、GPS 驗證與跨裝置同步**都還沒有啟用**，詳見 [後端串接規劃](docs/backend-plan.md)。
 
 ## 開發
 
@@ -12,7 +12,7 @@
 npm ci
 npm run dev        # 開發伺服器
 npm run typecheck  # TypeScript 檢查
-npm test           # 單元測試
+npm test           # 單元測試與資料庫測試（不需安裝 PostgreSQL）
 npm run build      # 型別檢查並輸出至 dist/
 ```
 
@@ -31,6 +31,8 @@ npm run build      # 型別檢查並輸出至 dist/
 | `src/data/mock.ts` | 虛構測試資料 |
 | `src/state/` | 登入身分、資料模式與資料載入 |
 | `src/pages/`、`src/components/` | 主任端、實習生端畫面與共用元件 |
+| `supabase/migrations/` | 資料表、RLS、寫入函式與稽核，尚未套用到任何 Supabase 專案 |
+| `supabase/tests/` | 以 PGlite 執行 migration 的權限與流程測試 |
 | `src/config/env.ts` | Supabase 公開設定的預留讀取點，目前未使用 |
 
 ## 部署

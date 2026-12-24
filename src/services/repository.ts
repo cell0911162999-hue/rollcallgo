@@ -1,4 +1,6 @@
-import type { AttendanceRecord, GpsResult, InternDraft, Session, Settings, Snapshot } from '../domain/types'
+import type {
+  AdjustedStatus, AttendanceRecord, DateString, GpsResult, InternDraft, RequestedStatus, Session, Settings, Snapshot,
+} from '../domain/types'
 
 /**
  * 資料存取介面。畫面只依賴此介面，後續以 Supabase 版本取代 mockRepository。
@@ -11,6 +13,11 @@ export interface Repository {
   load(session: Session): Promise<Snapshot>
   /** 回傳由資料端判定的紀錄，前端不得自行決定狀態或時間 */
   checkIn(internId: string, gps: GpsResult): Promise<AttendanceRecord>
+  /** 主任調整出勤，原簽到時間與定位數據保留；原因必填並寫入異動紀錄 */
+  setAttendance(internId: string, date: DateString, status: AdjustedStatus, reason: string): Promise<void>
+  submitCorrection(internId: string, date: DateString, status: RequestedStatus, reason: string): Promise<void>
+  /** 退回時 note 必填 */
+  reviewCorrection(id: string, approve: boolean, note: string): Promise<void>
   saveIntern(draft: InternDraft, id?: string): Promise<void>
   importInterns(drafts: InternDraft[]): Promise<void>
   setInternActive(id: string, active: boolean): Promise<void>

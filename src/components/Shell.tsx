@@ -1,5 +1,6 @@
 import { LogOut, type LucideIcon } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
+import type { Snapshot } from '../domain/types'
 import { useApp } from '../state/AppState'
 import { Brand } from './Brand'
 import { ModeSwitch, OfficialModeNotice } from './Mode'
@@ -8,10 +9,12 @@ export interface NavItem {
   to: string
   label: string
   icon: LucideIcon
+  /** 待處理件數，大於 0 時顯示 */
+  count?: (data: Snapshot) => number
 }
 
 export function Shell({ nav }: { nav: NavItem[] }) {
-  const { session, signOut, mode } = useApp()
+  const { session, signOut, mode, data } = useApp()
   const isDirector = session?.role === 'director'
   return (
     <div className="shell">
@@ -30,12 +33,16 @@ export function Shell({ nav }: { nav: NavItem[] }) {
         </div>
       </header>
       <nav className="nav" aria-label="主選單">
-        {nav.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to}>
-            <Icon size={20} aria-hidden />
-            <span>{label}</span>
-          </NavLink>
-        ))}
+        {nav.map(({ to, label, icon: Icon, count }) => {
+          const n = data && mode === 'test' ? (count?.(data) ?? 0) : 0
+          return (
+            <NavLink key={to} to={to}>
+              <Icon size={20} aria-hidden />
+              <span>{label}</span>
+              {n > 0 && <span className="nav-count">{n}<span className="sr-only"> 件待審</span></span>}
+            </NavLink>
+          )
+        })}
       </nav>
       <main id="main" className="main" tabIndex={-1}>
         {isDirector && mode === 'official' ? <OfficialModeNotice /> : <Outlet />}

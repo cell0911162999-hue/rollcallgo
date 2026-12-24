@@ -1,6 +1,6 @@
 import { dateRange, taipeiDate, toDateString, weekday } from './time'
 import type {
-  AttendanceRecord, AttendanceStatus, DateString, GpsResult, Intern, RecordedStatus, Settings, Snapshot,
+  AdjustedStatus, AttendanceRecord, AttendanceStatus, DateString, GpsResult, Intern, RecordedStatus, Settings, Snapshot,
 } from './types'
 
 export const STATUS_LABEL: Record<AttendanceStatus, string> = {
@@ -16,6 +16,9 @@ export const STATUS_LABEL: Record<AttendanceStatus, string> = {
 export const STATUS_PRIORITY: AttendanceStatus[] = [
   'missing', 'gps_issue', 'late', 'pending', 'leave', 'present',
 ]
+
+export const ADJUSTABLE: AdjustedStatus[] = ['present', 'late', 'leave', 'missing']
+export const MAX_REASON = 200
 
 export interface AttendanceRow {
   date: DateString

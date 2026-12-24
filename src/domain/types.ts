@@ -50,6 +50,30 @@ export interface AttendanceRecord {
   note?: string
 }
 
+/** 主任可指定的結果；missing 代表刪除紀錄，回到未簽到 */
+export type AdjustedStatus = 'present' | 'late' | 'leave' | 'missing'
+export type RequestedStatus = 'present' | 'late' | 'leave'
+
+export interface CorrectionRequest {
+  id: string
+  internId: string
+  date: DateString
+  requestedStatus: RequestedStatus
+  reason: string
+  state: 'pending' | 'approved' | 'rejected'
+  createdAt: string
+  reviewNote?: string
+}
+
+export interface AuditEntry {
+  id: string
+  at: string
+  actor: string
+  /** 已整理成可閱讀的說明，例如「陳柏睿 3/24 未簽到改為請假」 */
+  summary: string
+  reason?: string
+}
+
 export interface ContactLog {
   internId: string
   date: DateString
@@ -75,6 +99,9 @@ export interface Snapshot {
   interns: Intern[]
   records: AttendanceRecord[]
   contactLogs: ContactLog[]
+  corrections: CorrectionRequest[]
+  /** 由新到舊；實習生端永遠為空 */
+  audit: AuditEntry[]
   settings: Settings
 }
 

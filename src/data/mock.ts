@@ -82,7 +82,16 @@ const todayRecords = [
 ]
 
 export const createMockSnapshot = (): Snapshot =>
-  structuredClone({ interns, records: [...pastRecords(), ...todayRecords], contactLogs: [], settings })
+  structuredClone({
+    interns, settings,
+    records: [...pastRecords(), ...todayRecords],
+    contactLogs: [], audit: [],
+    corrections: [{
+      id: 'correction-sample', internId: id(2), date: DEMO_DATE, requestedStatus: 'present' as const,
+      reason: '七點四十五分已到校，手機沒電，充電後才簽到。', state: 'pending' as const,
+      createdAt: taipeiDate(DEMO_DATE, '08:05').toISOString(),
+    }],
+  })
 
 /** 匯入示範：含新增、更新與各種錯誤列 */
 export const SAMPLE_IMPORT: unknown[][] = [
