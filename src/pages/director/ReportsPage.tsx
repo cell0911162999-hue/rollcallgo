@@ -1,0 +1,86 @@
+import { Download } from 'lucide-react'
+import { useState } from 'react'
+import { rangeError, RecordFilters, type RangeFilter } from '../../components/RecordFilters'
+import { buildRows, STATUS_LABEL, summarize } from '../../domain/attendance'
+import { toDateString, toTimeString } from '../../domain/time'
+import type { AttendanceStatus } from '../../domain/types'
+import { downloadSheet, type Cell } from '../../services/excel'
+import { useApp, useData, useNow } from '../../state/AppState'
+
+type ReportType = 'summary' | 'detail'
+const COLUMNS: AttendanceStatus[] = ['present', 'late', 'missing', 'leave', 'gps_issue']
+const PREVIEW_ROWS = 10
+
+export function ReportsPage() {
+  const { run } = useApp()
+  const data = useData()
+  const now = useNow()
+  const [range, setRange] = useState<RangeFilter>({ from: data.settings.startDate, to: toDateString(now), className: '' })
+  const [type, setType] = useState<ReportType>('summary')
+
+  const error = rangeError(range)
+  const rows = error ? [] : buildRows(data, range.from, range.to, now)
+    .filter((r) => !range.className || r.intern.className === range.className)
+
+  const header = type === 'summary'
+    ? ['班級', '姓名', '實習編號', '應到日數', ...COLUMNS.map((s) => STATUS_LABEL[s])]
+    : ['日期', '班級', '姓名', '實習編號', '簽到時間', '狀態', '備註']
+  const body: Cell[][] = type === 'summary'
+    ? summarize(rows).map(({ intern, days, counts }) => [
+        intern.className, intern.name, intern.code, days, ...COLUMNS.map((s) => counts[s]),
+      ])
+    : rows.map((r) => [
+        r.date, r.intern.className, r.intern.name, r.intern.code,
+        r.record?.checkInAt ? toTimeString(new Date(r.record.checkInAt)) : '',
+        STATUS_LABEL[r.status], r.record?.note ?? '',
+      ])
+
+  function download() {
+    const label = type === 'summary' ? '出勤統計' : '出勤明細'
+    void run(
+      () => downloadSheet(`測試資料_${label}_${range.from}_${range.to}.xlsx`, label, [
+        ['測試資料：人員與紀錄皆為虛構，不得作為正式出勤依據'], header, ...body,
+      ], 1),
+      `已匯出${label}`,
+    )
+  }
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div><h1>報表匯出</h1><p>報表不含手機與 Email。</p></div>
+        <button type="button" className="button primary" disabled={!body.length} onClick={download}><Download size={18} aria-hidden />匯出 Excel</button>
+      </header>
+      <fieldset className="segmented">
+        <legend>報表內容</legend>
+        {([['summary', '個人統計'], ['detail', '逐日明細']] as const).map(([v, label]) => (
+          <label key={v}><input type="radio" name="report" checked={type === v} onChange={() => setType(v)} /><span>{label}</span></label>
+        ))}
+      </fieldset>
+      <div className="filters">
+        <RecordFilters value={range} onChange={setRange} classes={[...new Set(data.interns.map((i) => i.className))].sort()} />
+      </div>
+      {error ? <p className="error-box" role="alert">{error}</p> : body.length === 0 ? (
+        <p className="empty-line">這段期間沒有可匯出的紀錄。</p>
+      ) : (
+        <>
+          <h2>預覽</h2>
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="報表預覽">
+            <table className="data-table">
+              <thead><tr>{header.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+              <tbody>
+                {body.slice(0, PREVIEW_ROWS).map((cells, i) => (
+                  <tr key={i}>{cells.map((c, j) => <td key={j}>{c}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="hint">
+            {body.length > PREVIEW_ROWS ? `預覽前 ${PREVIEW_ROWS} 筆，匯出檔案包含全部 ${body.length} 筆。` : `共 ${body.length} 筆。`}
+            檔名與第一列會標示為測試資料。
+          </p>
+        </>
+      )}
+    </div>
+  )
+}

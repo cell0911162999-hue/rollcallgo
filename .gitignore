@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+# 名冊與報表可能含個資，一律不進版控
+*.xlsx
+*.xls
+*.csv
