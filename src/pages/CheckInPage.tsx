@@ -1,6 +1,7 @@
 import { CircleCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AfterCheckIn } from '../components/AfterCheckIn'
 import { DaySteps, Quote } from '../components/JourneyParts'
 import { PublicShell } from '../components/PublicShell'
 import { hasEnded } from '../domain/attendance'
@@ -11,6 +12,7 @@ import { journeyKeepsakes, lastSelection, pendingRequest } from '../services/dev
 import { useApp, useNow } from '../state/AppState'
 
 interface Done {
+  requestId: string
   receipt: CheckInReceipt
   name: string
   newBadges: (typeof BADGES)[number][]
@@ -92,7 +94,7 @@ export function CheckInPage() {
       if (!navigator.onLine) throw new NetworkError()
       const receipt = await api.checkIn(request)
       pendingRequest.clear()
-      setPhase({ kind: 'done', done: { receipt, name, newBadges: keep(receipt) } })
+      setPhase({ kind: 'done', done: { requestId: request.requestId, receipt, name, newBadges: keep(receipt) } })
     } catch (reason) {
       if (reason instanceof NetworkError) setPhase({ kind: 'network', request })
       else {
@@ -130,7 +132,7 @@ export function CheckInPage() {
   const total = info?.days.length ?? 0
 
   if (phase.kind === 'done') {
-    const { receipt, name: who, newBadges } = phase.done
+    const { requestId, receipt, name: who, newBadges } = phase.done
     return (
       <PublicShell environment={info?.environment}>
         <main className="receipt" ref={panel} tabIndex={-1} aria-labelledby="receipt-title">
@@ -142,6 +144,7 @@ export function CheckInPage() {
             <DaySteps day={day} total={total} />
           </Link>
           {newBadges.length > 0 && <p className="hint">新紀念：{newBadges.at(-1)!.zh}</p>}
+          <AfterCheckIn requestId={requestId} />
           <Quote {...quoteFor(day || 1)} />
         </main>
       </PublicShell>

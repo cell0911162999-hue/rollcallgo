@@ -103,3 +103,12 @@ input:disabled, select:disabled { background: var(--soft); color: #5a686c; opaci
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .env-tag { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 0.875rem; }
+
+/* 心情臉譜與留言：避開出勤狀態的紅、綠、藍 */
+.mood-5 { color: #0f766e; }
+.mood-4 { color: #4d7c0f; }
+.mood-3 { color: #a16207; }
+.mood-2 { color: #9a3412; }
+.mood-1 { color: #7e22ce; }
+.wall { display: grid; overflow-wrap: anywhere; }
+.wall li { padding: 8px 0; }

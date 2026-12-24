@@ -9,6 +9,7 @@ import type { AttendanceStatus } from '../../domain/types'
 import { useApp, useData, useNow } from '../../state/AppState'
 import { CloseDayDialog } from './CloseDayDialog'
 import { PersonSheet } from './PersonSheet'
+import { PulseSection } from './PulseSection'
 import { useBoardLayout } from './useBoardLayout'
 
 /** 連線正常時只佔一行小字，中斷時才展開說明 */
@@ -107,6 +108,7 @@ export function DashboardPage() {
             )
           })}
         </ul>
+        <PulseSection today={today} />
         <button type="button" className="text-button close-day" aria-haspopup="dialog" onClick={() => setClosing(true)}>
           {closure ? `已於 ${toTimeString(new Date(closure.closedAt))} 結案` : '今日結案'}
         </button>

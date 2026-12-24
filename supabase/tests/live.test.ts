@@ -27,6 +27,7 @@ describe.skipIf(!url)('本機 Supabase', () => {
   const anon = url ? createClient(url, publicKey, { auth: { persistSession: false } }) : null!
   let server: Awaited<typeof import('../../src/services/supabaseServer')> extends { createSupabaseServer(): infer S } ? S : never
   let person: { id: string; name: string }
+  let requestId: string
 
   beforeAll(async () => {
     server = (await import('../../src/services/supabaseServer')).createSupabaseServer()
@@ -72,12 +73,23 @@ describe.skipIf(!url)('本機 Supabase', () => {
     const list = await server.public.listInterns('101')
     expect(Object.keys(list[0]!).sort()).toEqual(['id', 'name'])
     person = list[0]!
-    const request = { internId: person.id, requestId: crypto.randomUUID() }
+    requestId = crypto.randomUUID()
+    const request = { internId: person.id, requestId }
     // 同時送出三次，模擬連點與重送
     const [first, ...rest] = await Promise.all([1, 2, 3].map(() => server.public.checkIn(request)))
     rest.forEach((r) => expect(r).toEqual(first))
     expect(Math.abs(Date.now() - new Date(first!.checkedInAt).getTime())).toBeLessThan(10_000)
     await expect(server.public.checkIn({ ...request, requestId: crypto.randomUUID() })).rejects.toThrow('今日已有出勤紀錄')
+  })
+
+  it('心情與留言須持有當日簽到的請求編號', async () => {
+    await expect(server.public.sendMood(crypto.randomUUID(), 5)).rejects.toThrow('請先完成今日簽到')
+    await expect(server.public.sendMessage(crypto.randomUUID(), '加油')).rejects.toThrow('請先完成今日簽到')
+    for (const fn of ['public_mood', 'public_message', 'day_pulse']) expect((await anon.rpc(fn)).error, fn).toBeTruthy()
+    await Promise.all([1, 2, 3].map(() => server.public.sendMood(requestId, 4)))
+    await expect(server.public.sendMessage(requestId, '打給我 0912-345-678')).rejects.toThrow('不要包含電話')
+    expect(await server.public.sendMessage(requestId, '大家加油！')).toEqual(['大家加油！'])
+    expect(await server.public.sendMessage(requestId, '第二則')).toEqual(['大家加油！'])
   })
 
   it('同一人短時間大量嘗試會被擋下', async () => {
@@ -107,6 +119,10 @@ describe.skipIf(!url)('本機 Supabase', () => {
     expect(snapshot.environment).toBe('test')
     expect(snapshot.interns).toHaveLength(8)
     expect(snapshot.records.find((r) => r.internId === person.id)).toMatchObject({ status: 'present', source: 'self' })
+
+    expect(snapshot.pulse).toMatchObject({ responses: 1, average: null, messages: [{ body: '大家加油！' }] })
+    await api.removeMessage(snapshot.pulse.messages[0]!.id)
+    expect((await api.load()).audit[0]).toMatchObject({ item: '移除一則留言', actor: '人事主任' })
 
     const status: boolean[] = []
     let changes = 0

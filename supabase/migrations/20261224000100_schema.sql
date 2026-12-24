@@ -73,6 +73,31 @@ create table public.day_closures (
   unresolved integer not null check (unresolved >= 0)
 );
 
+-- 簽到後的心情與打氣留言，皆可略過。心情只累計人數，留言不存作者，兩者都無法對應到個人。
+-- 放在 private：主任也只能透過函式取得平均與留言，不能逐筆查詢
+create table private.day_moods (
+  date date not null,
+  -- 5 很好、4 不錯、3 普通、2 有點累、1 不太好
+  score integer not null check (score between 1 and 5),
+  responses integer not null default 0,
+  primary key (date, score)
+);
+-- 識別碼為隨機值且不記錄時間，避免與簽到順序對照出作者
+create table private.day_messages (
+  id uuid primary key default gen_random_uuid(),
+  date date not null,
+  body text not null check (
+    length(body) between 1 and 60 and body = trim(body) and body !~ '[[:cntrl:]]'
+    and body !~* '@|https?:|www\.|line\s*id' and body !~ '([0-9０-９][-\s]?){6}')
+);
+create index day_messages_date_idx on private.day_messages (date);
+-- 只記錄是否已回覆，避免重複；不記錄選了什麼或寫了什麼
+create table private.day_participation (
+  record_id uuid primary key references public.attendance_records (id) on delete cascade,
+  mood boolean not null default false,
+  message boolean not null default false
+);
+
 -- 頻率限制計數；key 由後端函式以來源位址加鹽雜湊後傳入，不保存原始 IP，逾一天即清除
 create table private.rate_limits (
   key text not null,

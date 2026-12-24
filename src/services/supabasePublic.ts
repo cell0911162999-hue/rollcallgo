@@ -55,5 +55,7 @@ export function createSupabasePublicApi(): PublicApi {
       const r = await call<{ checked_in_at: string }>('check_in', { intern_id: internId, request_id: requestId })
       return { checkedInAt: r.checked_in_at }
     },
+    async sendMood(requestId, score) { await call('mood', { request_id: requestId, score }) },
+    sendMessage: (requestId, body) => call<string[]>('message', { request_id: requestId, body }),
   }
 }

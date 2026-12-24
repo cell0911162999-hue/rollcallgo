@@ -1,6 +1,7 @@
 import type {
   AdjustedStatus, AppMode, DateString, InternDraft, Settings, Snapshot,
 } from '../domain/types'
+import type { MoodScore } from '../domain/mood'
 
 /**
  * 免登入端可取得的全部內容。除了這裡列出的欄位，不得增加任何名冊或出勤資料。
@@ -12,6 +13,10 @@ export interface PublicApi {
   listInterns(className: string): Promise<PublicIntern[]>
   /** 日期與重複與否皆由後端判定，時間取伺服器時間 */
   checkIn(request: CheckInRequest): Promise<CheckInReceipt>
+  /** 簽到後選填。以簽到的請求編號為憑，每日一次；重送不會重複計算 */
+  sendMood(requestId: string, score: MoodScore): Promise<void>
+  /** 簽到後選填。回傳當日全部留言，不含作者 */
+  sendMessage(requestId: string, body: string): Promise<string[]>
 }
 
 export interface PublicInfo {
@@ -47,6 +52,8 @@ export interface DirectorApi {
   saveIntern(draft: InternDraft, id?: string): Promise<void>
   /** 已在名冊中的同班同名者會略過；回傳實際新增人數 */
   importInterns(drafts: InternDraft[]): Promise<number>
+  /** 移除不當留言；稽核不保留內容 */
+  removeMessage(id: string): Promise<void>
   setInternActive(id: string, active: boolean): Promise<void>
   saveSettings(settings: Settings): Promise<void>
   /** 結束今日點名；仍有人未簽到時須明確確認 */

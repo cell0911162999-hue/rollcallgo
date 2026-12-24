@@ -1,6 +1,6 @@
 import { createClient, type PostgrestError, type RealtimeChannel } from '@supabase/supabase-js'
 import { supabaseConfig } from '../config/env'
-import type { AppMode, AttendanceRecord } from '../domain/types'
+import type { AppMode, AttendanceRecord, Pulse } from '../domain/types'
 import { NetworkError, SessionError, type DirectorApi, type DirectorBackend, type RealtimeListener } from './api'
 import { toAuditEntry, type AuditRow } from './auditText'
 import { clock } from './clock'
@@ -57,10 +57,10 @@ export function createDirectorBackend(): DirectorBackend {
 
   const api: DirectorApi = {
     async load() {
-      const [environment, settings, interns, records, closures, audit, now] = await Promise.all([
+      const [environment, settings, interns, records, closures, audit, now, pulse] = await Promise.all([
         all<{ name: AppMode }>('app_environment', 'name'), all<SettingsRow>('settings', 'singleton'),
         all<InternRow>('interns', 'id'), all<RecordRow>('attendance_records', 'id'),
-        all<ClosureRow>('day_closures', 'date'), all<AuditRow>('audit_log', 'id', false), rpc('server_now'),
+        all<ClosureRow>('day_closures', 'date'), all<AuditRow>('audit_log', 'id', false), rpc('server_now'), rpc('day_pulse'),
       ])
       const s = settings[0]
       // 權限被收回時 RLS 只會回傳空資料，不能當成「名冊是空的」
@@ -81,6 +81,7 @@ export function createDirectorBackend(): DirectorBackend {
         })),
         closures: closures.map((c) => ({ date: c.date, closedAt: c.closed_at, unresolved: c.unresolved })),
         audit: audit.map(toAuditEntry),
+        pulse: pulse as Pulse,
       }
     },
     async setAttendance(internId, date, status, reason) {
@@ -91,6 +92,7 @@ export function createDirectorBackend(): DirectorBackend {
     },
     importInterns: async (drafts) =>
       await rpc('import_interns', { p_rows: drafts.map((d) => ({ class_name: d.className, name: d.name })) }) as number,
+    async removeMessage(id) { await rpc('remove_message', { p_id: id }) },
     async setInternActive(id, active) { await rpc('set_intern_active', { p_id: id, p_active: active }) },
     async saveSettings(s) {
       await rpc('save_settings', {

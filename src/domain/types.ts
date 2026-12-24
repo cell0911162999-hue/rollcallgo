@@ -78,6 +78,15 @@ export interface Retention {
   archivedAt?: string
 }
 
+/** 今日心情與打氣留言。皆不含作者，主任也無法得知個人的選擇 */
+export interface Pulse {
+  date: DateString
+  responses: number
+  /** 1 到 5；回覆人數不足時為 null，以免看出個人的選擇 */
+  average: number | null
+  messages: { id: string; body: string }[]
+}
+
 export interface Snapshot {
   /** 資料庫所屬環境。測試與正式為兩個獨立專案 */
   environment: AppMode
@@ -88,4 +97,5 @@ export interface Snapshot {
   audit: AuditEntry[]
   settings: Settings
   retention: Retention
+  pulse: Pulse
 }

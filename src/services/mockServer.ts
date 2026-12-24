@@ -1,11 +1,12 @@
-import { createMockSnapshot, DEMO_DATE, DEMO_TIME, SAMPLE_IMPORT } from '../data/mock'
+import { createMockSnapshot, DEMO_DATE, DEMO_MOODS, DEMO_TIME, SAMPLE_IMPORT } from '../data/mock'
 import {
   buildRows, hasEnded, internshipDays, isActive, isInternshipDay, REASONS, STATUS_LABEL, validateSettings,
 } from '../domain/attendance'
 import { briefing } from '../domain/briefing'
+import { MIN_MOOD_RESPONSES, validateMessage } from '../domain/mood'
 import { validateDraft } from '../domain/roster'
 import { toDateString } from '../domain/time'
-import type { AdjustedStatus, AttendanceRecord, AuditEntry, InternDraft, Snapshot } from '../domain/types'
+import type { AdjustedStatus, AttendanceRecord, AuditEntry, InternDraft, Pulse } from '../domain/types'
 import { DELETE_PHRASE, NetworkError, SessionError, type Demo, type DirectorApi, type PublicApi, type RealtimeListener, type Server } from './api'
 import { clock } from './clock'
 import { RateLimiter } from './rateLimiter'
@@ -21,7 +22,12 @@ function randomToken(bytes: number): string {
  * 邊界刻意與正式版相同：公開端只有四個函式，主任端每次呼叫都檢查權杖。
  */
 export function createMockServer(now: () => Date, realClock: () => number = Date.now): Server & { demo: Demo } {
-  const db: Snapshot = createMockSnapshot()
+  const { pulse, ...db } = createMockSnapshot()
+  /** 與正式版相同：心情只累計人數，留言不存作者，另記錄哪些簽到已回覆過 */
+  const moods = new Map<string, number[]>([[pulse.date, [...DEMO_MOODS]]])
+  const messages = new Map([[pulse.date, pulse.messages]])
+  const moodDone = new Set<string>()
+  const messageDone = new Set<string>()
   let seq = 0
   let password: string | null = null
   const sessions = new Set<string>()
@@ -43,6 +49,18 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
   const ended = () => hasEnded(today(), internshipDays(db.settings))
   const listed = () => db.retention.rosterPublic && !db.retention.archivedAt && !ended()
     ? db.interns.filter((i) => isActive(i, today())) : []
+
+  function requireCheckedIn(requestId: string) {
+    requireWritable()
+    if (!db.records.some((r) => r.id === requestId && r.checkInAt && r.date === today())) throw new Error('請先完成今日簽到')
+  }
+  function pulseToday(): Pulse {
+    const scores = moods.get(today()) ?? []
+    return {
+      date: today(), responses: scores.length, messages: messages.get(today()) ?? [],
+      average: scores.length < MIN_MOOD_RESPONSES ? null : Math.round(scores.reduce((a, b) => a + b, 0) / scores.length * 10) / 10,
+    }
+  }
 
   /** 結案後該日出勤有變動時重新開啟 */
   function reopen(date: string, actor: string) {
@@ -97,6 +115,26 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       changed()
       return { checkedInAt: stamp }
     },
+    async sendMood(requestId, score) {
+      requireCheckedIn(requestId)
+      if (moodDone.has(requestId)) return
+      moodDone.add(requestId)
+      moods.set(today(), [...(moods.get(today()) ?? []), score])
+      changed()
+    },
+    async sendMessage(requestId, body) {
+      requireCheckedIn(requestId)
+      const list = messages.get(today()) ?? []
+      if (!messageDone.has(requestId)) {
+        const error = validateMessage(body)
+        if (error) throw new Error(error)
+        messageDone.add(requestId)
+        list.push({ id: crypto.randomUUID(), body: body.trim() })
+        messages.set(today(), list)
+        changed()
+      }
+      return list.map((m) => m.body)
+    },
   }
 
   const DIRECTOR = '人事主任'
@@ -137,7 +175,7 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
 
   const directorMethods: DirectorApi = {
     async load() {
-      return structuredClone(db)
+      return structuredClone({ ...db, pulse: pulseToday() })
     },
     async setAttendance(internId, date, status, reason) {
       requireWritable()
@@ -161,6 +199,13 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       const fresh = drafts.filter((d, i) => !sameName(d) && drafts.findIndex((x) => x.className === d.className && x.name === d.name) === i)
       fresh.forEach(add)
       return fresh.length
+    },
+    async removeMessage(id) {
+      requireWritable()
+      const list = messages.get(today()) ?? []
+      if (!list.some((m) => m.id === id)) throw new Error('這則留言已經移除')
+      messages.set(today(), list.filter((m) => m.id !== id))
+      audit(DIRECTOR, '移除一則留言', { date: today() })
     },
     async setInternActive(id, active) {
       requireWritable()
@@ -204,6 +249,8 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       if (confirmation !== DELETE_PHRASE) throw new Error(`請輸入「${DELETE_PHRASE}」`)
       const item = `刪除實習資料：${db.interns.length} 位實習生、${db.records.length} 筆出勤紀錄`
       Object.assign(db, { interns: [], records: [], closures: [] })
+      moods.clear()
+      messages.clear()
       db.retention = { rosterPublic: false }
       audit(DIRECTOR, item)
     },
@@ -229,6 +276,14 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
     },
   }
 
+  /** 套用原型工具指定的網路狀況 */
+  async function unstable<T>(action: () => Promise<T>): Promise<T> {
+    if (demo.network === 'offline') throw new NetworkError()
+    const result = await action()
+    if (demo.network === 'drop_response') throw new NetworkError()
+    return result
+  }
+
   return {
     demo,
     realtime: {
@@ -244,12 +299,11 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
     },
     public: {
       ...publicApi,
-      async checkIn(request) {
-        if (demo.network === 'offline') throw new NetworkError()
-        const result = await publicApi.checkIn(request)
-        if (demo.network === 'drop_response') throw new NetworkError()
-        return result
+      checkIn(request) {
+        return unstable(() => publicApi.checkIn(request))
       },
+      sendMood: (id, score) => unstable(() => publicApi.sendMood(id, score)),
+      sendMessage: (id, body) => unstable(() => publicApi.sendMessage(id, body)),
     },
     async signIn(account, attempt) {
       const key = account.trim().toLowerCase()

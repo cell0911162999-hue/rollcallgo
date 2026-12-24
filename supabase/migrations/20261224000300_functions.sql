@@ -139,7 +139,77 @@ begin
   return private.check_in_at(p_intern_id, p_request_id, now());
 end $$;
 
+-- 簽到後的心情與留言。以簽到時的請求編號為憑，只有當日剛完成簽到的裝置持有
+create function private.join_today(p_request_id uuid) returns private.day_participation
+language plpgsql security definer set search_path = '' as $$
+declare r private.day_participation;
+begin
+  perform private.require_writable();
+  if not exists (
+    select 1 from public.attendance_records
+    where id = p_request_id and check_in_at is not null and date = private.taipei_date(now())
+  ) then raise exception '請先完成今日簽到'; end if;
+  insert into private.day_participation (record_id) values (p_request_id) on conflict do nothing;
+  -- 鎖定該列，連點或重送時依序處理
+  select * into r from private.day_participation where record_id = p_request_id for update;
+  return r;
+end $$;
+
+create function public.public_mood(p_request_id uuid, p_score integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_score is null or p_score not between 1 and 5 then raise exception '請選擇心情'; end if;
+  if not (private.join_today(p_request_id)).mood then
+    update private.day_participation set mood = true where record_id = p_request_id;
+    insert into private.day_moods as m (date, score, responses) values (private.taipei_date(now()), p_score, 1)
+    on conflict (date, score) do update set responses = m.responses + 1;
+  end if;
+  return '{"ok": true}';
+end $$;
+
+-- 送出後回傳當日留言；已留過言者不再新增，直接回傳
+create function public.public_message(p_request_id uuid, p_body text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not (private.join_today(p_request_id)).message then
+    update private.day_participation set message = true where record_id = p_request_id;
+    insert into private.day_messages (date, body) values (private.taipei_date(now()), trim(p_body));
+  end if;
+  return (select coalesce(jsonb_agg(body order by id), '[]') from private.day_messages where date = private.taipei_date(now()));
+exception when check_violation or not_null_violation then
+  raise exception '留言請在 60 字以內，且不要包含電話、帳號或網址';
+end $$;
+
 -- 主任端 ---------------------------------------------------------------------
+
+-- 今日心情平均與留言。未滿 3 人回覆時不提供平均，以免看出個人的選擇
+create function public.day_pulse() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_date date := private.taipei_date(now());
+begin
+  perform private.require_director();
+  return jsonb_build_object(
+    'date', v_date,
+    'responses', (select coalesce(sum(responses), 0) from private.day_moods where date = v_date),
+    'average', (select round(sum(score * responses)::numeric / sum(responses), 1) from private.day_moods
+                where date = v_date having sum(responses) >= 3),
+    'messages', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'body', body) order by id), '[]')
+                 from private.day_messages where date = v_date)
+  );
+end $$;
+
+-- 稽核只記錄移除了一則留言，不保留內容
+create function public.remove_message(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_date date;
+begin
+  perform private.require_director();
+  perform private.require_writable();
+  delete from private.day_messages where id = p_id returning date into v_date;
+  if v_date is null then raise exception '這則留言已經移除'; end if;
+  insert into public.audit_log (actor, action, table_name, date, changes)
+  values (auth.uid(), 'delete', 'day_messages', v_date, '{}');
+end $$;
 
 -- 修改原因只接受固定選項，避免寫入病名等敏感資訊。須與前端 REASONS 一致
 create function private.is_reason(p_status public.attendance_status, p_reason text) returns boolean
@@ -296,6 +366,8 @@ begin
   if p_confirmation is distinct from '確認刪除' then raise exception '請輸入「確認刪除」'; end if;
   perform set_config('app.purge', 'on', true);
   delete from public.day_closures where true;
+  delete from private.day_moods where true;
+  delete from private.day_messages where true;
   delete from public.attendance_records where true;
   get diagnostics v_records = row_count;
   delete from public.interns where true;
@@ -327,6 +399,8 @@ begin
     'public.set_roster_public(boolean)',
     'public.set_archived(boolean)',
     'public.delete_internship_data(boolean,text)',
+    'public.day_pulse()',
+    'public.remove_message(uuid)',
     'public.server_now()'
   ]::regprocedure[] loop
     execute format('revoke execute on function %s from public, anon', f);
@@ -337,12 +411,12 @@ end $$;
 revoke execute on function
   public.consume_rate_limit(text, integer, integer), public.public_info(), public.public_classes(),
   public.public_interns(text),
-  public.public_check_in(uuid, uuid)
+  public.public_check_in(uuid, uuid), public.public_mood(uuid, integer), public.public_message(uuid, text)
 from public, anon, authenticated;
 grant execute on function
   public.consume_rate_limit(text, integer, integer), public.public_info(), public.public_classes(),
   public.public_interns(text),
-  public.public_check_in(uuid, uuid)
+  public.public_check_in(uuid, uuid), public.public_mood(uuid, integer), public.public_message(uuid, text)
 to service_role;
 
 -- 即時同步；Realtime 仍會套用各表的 RLS

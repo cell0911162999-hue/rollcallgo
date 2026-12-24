@@ -17,7 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CLASS_NAME = /^[1-6][0-9]{2}$/
 
 /** 每分鐘上限。全校實習生可能共用同一個校內 IP，因此不能設得太低 */
-const LIMITS = { readPerIp: 240, checkInPerIp: 60, checkInPerPerson: 10, checkInTotal: 300 }
+const LIMITS = { readPerIp: 240, checkInPerIp: 60, checkInPerPerson: 10, checkInTotal: 300, extraPerIp: 120, extraPerPerson: 10 }
 
 /** 可以直接顯示給使用者的錯誤 */
 class PublicError extends Error {
@@ -67,6 +67,12 @@ async function limit(key: string, max: number) {
   if (await rpc('consume_rate_limit', { p_key: key, p_limit: max, p_seconds: 60 }) !== true) throw new PublicError(TOO_MANY, 429)
 }
 
+async function limitExtra(requestId: unknown, client: string) {
+  if (typeof requestId !== 'string' || !UUID.test(requestId)) throw new PublicError('請先完成今日簽到')
+  await limit(`extra:${client}`, LIMITS.extraPerIp)
+  await limit(`extra:${requestId.toLowerCase()}`, LIMITS.extraPerPerson)
+}
+
 const actions: Record<string, (input: Record<string, unknown>, client: string) => Promise<unknown>> = {
   /** 首頁一次取得行事曆與班級，減少手機往返次數 */
   async info(_, client) {
@@ -87,6 +93,17 @@ const actions: Record<string, (input: Record<string, unknown>, client: string) =
     await limit(`person:${intern_id.toLowerCase()}`, LIMITS.checkInPerPerson)
     await limit('check-in:all', LIMITS.checkInTotal)
     return rpc('public_check_in', { p_intern_id: intern_id, p_request_id: request_id })
+  },
+  /** 心情與留言以簽到時的請求編號為憑，不傳送姓名或識別碼 */
+  async mood({ request_id, score }, client) {
+    await limitExtra(request_id, client)
+    if (!Number.isInteger(score)) throw new PublicError('請選擇心情')
+    return rpc('public_mood', { p_request_id: request_id, p_score: score })
+  },
+  async message({ request_id, body }, client) {
+    await limitExtra(request_id, client)
+    if (typeof body !== 'string' || !body.trim() || body.length > 200) throw new PublicError('請輸入 60 字以內的留言')
+    return rpc('public_message', { p_request_id: request_id, p_body: body })
   },
 }
 

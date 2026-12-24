@@ -73,3 +73,16 @@
 /* 登入 */
 .login { padding: 16px 0 40px; }
 .login-form { display: grid; gap: 16px; }
+
+/* 簽到後的心情與留言 */
+.after { width: 100%; margin-top: 32px; }
+.after h2 { font-size: 1.0625rem; font-weight: 600; outline: none; }
+.after form { display: grid; gap: 8px; }
+.after input { width: 100%; }
+.moods { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 8px; }
+.moods button { display: grid; justify-items: center; gap: 4px; padding: 8px 0; border: 0; border-radius: var(--radius); background: none; font-size: 0.875rem; cursor: pointer; }
+.moods button:active { background: var(--soft); }
+.moods button:disabled { opacity: 0.5; }
+.after-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.after-error { margin-top: 8px; color: var(--warn); }
+.after .wall { margin-top: 8px; }

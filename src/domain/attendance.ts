@@ -57,7 +57,7 @@ export function hasEnded(date: DateString, days: DateString[]): boolean {
 
 /** 產生指定區間的出勤列，未來的日期與非實習日不列入 */
 export function buildRows(
-  data: Snapshot, from: DateString, to: DateString, now: Date,
+  data: Pick<Snapshot, 'interns' | 'records' | 'settings'>, from: DateString, to: DateString, now: Date,
 ): AttendanceRow[] {
   const today = toDateString(now)
   const byKey = new Map(

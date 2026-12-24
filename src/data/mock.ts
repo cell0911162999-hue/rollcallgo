@@ -59,10 +59,15 @@ const todayRecords = [
   record(id(7), DEMO_DATE, 'present', '07:05'),
 ]
 
+/** 已簽到的四人之中，四人選了心情、兩人留言 */
+export const DEMO_MOODS = [5, 4, 4, 3]
+const DEMO_MESSAGES = ['今天的教室很明亮，大家加油！', '第八天了，謝謝一起備課的夥伴。']
+
 export const createMockSnapshot = (): Snapshot =>
   structuredClone({
     environment: 'test', interns, settings, retention: { rosterPublic: true },
     records: [...pastRecords(), ...todayRecords], closures: [], audit: [],
+    pulse: { date: DEMO_DATE, responses: 0, average: null, messages: DEMO_MESSAGES.map((body, i) => ({ id: `message-${i}`, body })) },
   })
 
 /** 匯入示範：含新增、已存在與錯誤列，並示範多餘欄位會被略過 */

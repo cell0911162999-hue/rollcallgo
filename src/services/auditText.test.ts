@@ -17,6 +17,7 @@ it.each([
   [row('day_closures', 'delete', {}, null), '自助簽到', '結案後出勤有變動，重新開啟'],
   [row('settings', 'update', { archived_at: [null, 'x'], roster_public: [true, false] }), '人事主任', '封存實習資料'],
   [row('settings', 'update', { roster_public: [false, true] }), '人事主任', '開放簽到頁姓名選單'],
+  [row('day_messages', 'delete', {}), '人事主任', '移除一則留言'],
   [row('directors', 'insert', {}, null), '系統管理者', '變更主任權限'],
   [row('interns', 'purge', { interns: 8, records: 60 }), '人事主任', '刪除實習資料：8 位實習生、60 筆出勤紀錄'],
 ])('異動紀錄轉為可讀文字 %#', (input, actor, item) => {

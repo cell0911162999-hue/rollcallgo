@@ -56,6 +56,7 @@ RollCall GO! has no contact-management function. This replaces every earlier con
 - Roster fields: system-generated id, name, class, active status (stored as a from/until date pair so that
   past expected headcounts stay correct). Nothing else.
 - Attendance fields: id, intern id, date, check-in time, status, source (self or manual), created/updated time.
+- Moods are stored only as daily counts per score, and messages without author or time. Never link either to a person.
 - Change reasons are picked from a fixed list, never free text, so sensitive details cannot be entered.
 - Audit entries keep operator, time, item, and reason, with the internal id only. Never store names in the audit log.
 - The Excel template has exactly two columns: 實習班級 and 姓名. Ignore all other columns; never read, send, or store them.
@@ -87,6 +88,16 @@ personal account, and sign-in code designs. Do not reintroduce them.
 - Show distinct states for loading, sending, success, and network failure.
 - Show success only after the server confirms. Retries must be idempotent and never create duplicates.
 
+## Mood and Encouragement Wall
+Optional steps on the completion screen, shown one at a time after 簽到成功. Never required, never before check-in.
+- Mood: five minimal faces from positive to negative (很好, 不錯, 普通, 有點累, 不太好 = 5 to 1), each with its own color
+  and text label. Do not reuse the attendance status red, green, and blue.
+- The director sees only the daily average and response count, and no average below 3 responses.
+  Never show individual moods, rankings, or use moods for evaluation.
+- Message: up to 60 characters, one per person per day, anonymous. The day's wall appears only after sending one.
+- The request id of today's check-in is the only credential for both. Block contact details and links.
+  The director can remove a message; the audit log never keeps its text.
+
 ## Radical Simplicity (UI Standard)
 Every element needs a clear function. If removing it does not hurt operation, understanding, or safety, remove it.
 Use progressive disclosure: show the primary task first and reveal details on demand.
@@ -96,6 +107,7 @@ Use progressive disclosure: show the primary task first and reveal details on de
 - Director home has one task, knowing attendance. Show date, large checked-in and not-checked-in numbers, a thin
   progress bar, expected count and completion rate, and class rows sorted by missing count. Names appear when a class
   is opened. Show leave and absent counts only when non-zero.
+- Today's mood average and messages sit below the class rows, and only when someone has responded.
 - Manual entry, leave, absence, and change history live in the per-person sheet.
 - Bottom navigation: 總覽, 名冊, 紀錄. Settings open from the gear icon at the top right.
 - Colors: primary #164E63, background #FAFAF9, text #202C2D, secondary text #64748B, checked in #16803C,

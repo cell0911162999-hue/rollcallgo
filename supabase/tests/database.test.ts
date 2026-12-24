@@ -96,7 +96,7 @@ describe('RLS', () => {
     for (const f of [
       `set_attendance('${A}', '2027-03-24', 'present', '其他行政原因')`, `save_intern('101', '新人')`, `import_interns('[]')`,
       `set_intern_active('${A}', false)`, 'close_day(true)', `save_settings('x','2027-01-01','2027-01-02','{}','{}')`,
-      'set_roster_public(true)', 'set_archived(true)', `delete_internship_data(true, '確認刪除')`,
+      'set_roster_public(true)', 'day_pulse()', `remove_message('${A}')`, 'set_archived(true)', `delete_internship_data(true, '確認刪除')`,
     ]) await fails(`select public.${f}`, /只有人事主任/)
   })
   it('主任可讀全部', async () => {
@@ -307,5 +307,44 @@ describe('資料保存', () => {
     for (const t of ['interns', 'attendance_records', 'day_closures']) expect(await rows(`select * from public.${t}`), t).toEqual([])
     expect(await rows('select actor, action, changes from public.audit_log order by id desc limit 1'))
       .toEqual([{ actor: DIRECTOR, action: 'purge', changes: { interns: 2, records: 1 } }])
+  })
+})
+
+describe('心情與留言', () => {
+  /** 建立 n 位當日已簽到者，各選一個分數 */
+  async function vote(scores: number[]) {
+    await admin()
+    for (const [i, score] of scores.entries()) {
+      const { id } = (await rows(`with i as (insert into public.interns (name, class_name, active_from) values ('甲${i}', '30${i}', '2020-01-01') returning id)
+        insert into public.attendance_records (intern_id, date, status, source, check_in_at)
+        select id, private.taipei_date(now()), 'present', 'self', now() from i returning id`))[0]!
+      await rows('select public.public_mood($1, $2)', [id, score])
+      await rows('select public.public_message($1, $2)', [id, `加油${i}`])
+    }
+  }
+  const pulse = async () => (await rows('select public.day_pulse() as p'))[0]!.p as { responses: number; average: number | null; messages: unknown[] }
+
+  it('滿 3 人回覆才提供平均', async () => {
+    await vote([5, 2])
+    await as(DIRECTOR)
+    expect(await pulse()).toMatchObject({ responses: 2, average: null })
+  })
+  it('平均四捨五入到小數一位；選擇與留言皆無法對應到個人', async () => {
+    await vote([5, 4, 4])
+    expect(Object.keys((await rows('select * from private.day_participation'))[0]!).sort()).toEqual(['message', 'mood', 'record_id'])
+    expect(Object.keys((await rows('select * from private.day_messages'))[0]!).sort()).toEqual(['body', 'date', 'id'])
+    expect(await rows(`select * from public.audit_log where table_name like 'day_m%'`)).toEqual([])
+    await as(DIRECTOR)
+    expect(await pulse()).toMatchObject({ responses: 3, average: 4.3 })
+    for (const t of ['day_moods', 'day_messages', 'day_participation']) await fails(`select * from private.${t}`, /permission denied/)
+  })
+  it('刪除實習資料時一併清除', async () => {
+    await vote([5, 4, 3])
+    await db.exec(`update public.settings set start_date = '2020-01-01', end_date = '2020-01-31'`)
+    await as(DIRECTOR)
+    await rows('select public.set_archived(true)')
+    await rows(`select public.delete_internship_data(true, '確認刪除')`)
+    await admin()
+    for (const t of ['day_moods', 'day_messages', 'day_participation']) expect(await rows(`select * from private.${t}`), t).toEqual([])
   })
 })

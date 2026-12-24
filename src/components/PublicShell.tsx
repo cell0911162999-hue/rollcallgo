@@ -28,6 +28,7 @@ function PrivacyDialog({ onClose, onForget }: { onClose(): void; onForget?(): vo
     <Dialog title="隱私說明" onClose={onClose} dismissable>
       <div className="dialog-body">
         <p>本系統僅使用姓名、實習班級及必要出勤紀錄，作為雙語教學實習出勤管理之用。</p>
+        <p>簽到後的心情與留言為選填。心情只累計人數，留言不記錄作者。留言會讓當日簽到的人與主任看到。</p>
         <p className="hint">這台裝置會記住上次選擇的人與簽到日期，方便下次簽到及顯示旅程紀念。這些內容只留在裝置上。</p>
         <button
           type="button" className="button secondary"

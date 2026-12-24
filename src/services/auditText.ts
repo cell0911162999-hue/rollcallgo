@@ -39,6 +39,7 @@ function describe({ action, table_name: table, changes }: AuditRow): string {
       if ('archived_at' in changes) return pair(changes.archived_at)[1] ? '封存實習資料' : '解除封存'
       if ('roster_public' in changes) return `${pair(changes.roster_public)[1] ? '開放' : '停用'}簽到頁姓名選單`
       return '更新設定'
+    case 'day_messages': return '移除一則留言'
     default: return '變更主任權限'
   }
 }
