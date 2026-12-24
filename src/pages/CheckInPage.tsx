@@ -3,12 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DaySteps, Quote } from '../components/JourneyParts'
 import { PublicShell } from '../components/PublicShell'
-import { DEMO_TIME } from '../data/mock'
 import { hasEnded } from '../domain/attendance'
 import { dayLabel, earnedBadges, journeyState, quoteFor, type BADGES } from '../domain/journey'
 import { formatMonthDay, toDateString, toTimeString } from '../domain/time'
 import { NetworkError, type CheckInReceipt, type CheckInRequest, type PublicInfo, type PublicIntern } from '../services/api'
-import { demoClock } from '../services/clock'
 import { journeyKeepsakes, lastSelection, pendingRequest } from '../services/deviceStorage'
 import { useApp, useNow } from '../state/AppState'
 
@@ -32,7 +30,6 @@ export function CheckInPage() {
   const [info, setInfo] = useState<PublicInfo | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [classes, setClasses] = useState<string[]>([])
   const [interns, setInterns] = useState<PublicIntern[]>([])
   const [className, setClassName] = useState('')
   const [internId, setInternId] = useState('')
@@ -44,12 +41,11 @@ export function CheckInPage() {
   useEffect(() => {
     let active = true
     setLoadFailed(false)
-    Promise.all([api.getInfo(), api.listClasses()]).then(([nextInfo, list]) => {
+    api.getInfo().then((nextInfo) => {
       if (!active) return
       setInfo(nextInfo)
-      setClasses(list)
       const last = lastSelection.read()
-      if (last && list.includes(last.className)) {
+      if (last && nextInfo.classes.includes(last.className)) {
         setClassName((current) => current || last.className)
         setInternId((current) => current || last.internId)
         setCompact(true)
@@ -78,6 +74,7 @@ export function CheckInPage() {
     panel.current?.focus({ preventScroll: phase.kind === 'done' })
   }, [phase.kind])
 
+  const classes = info?.classes ?? []
   const name = interns.find((i) => i.id === internId)?.name ?? ''
   const loading = !info && !loadFailed
   const busy = phase.kind === 'sending'
@@ -135,7 +132,7 @@ export function CheckInPage() {
   if (phase.kind === 'done') {
     const { receipt, name: who, newBadges } = phase.done
     return (
-      <PublicShell>
+      <PublicShell environment={info?.environment}>
         <main className="receipt" ref={panel} tabIndex={-1} aria-labelledby="receipt-title">
           <CircleCheck className="receipt-icon" size={64} strokeWidth={1.75} aria-hidden />
           <h1 id="receipt-title">簽到成功</h1>
@@ -159,7 +156,7 @@ export function CheckInPage() {
     : classes.length === 0 ? '目前未開放自助簽到，請洽人事主任' : null
 
   return (
-    <PublicShell onForget={forget}>
+    <PublicShell environment={info?.environment} onForget={forget}>
       <main className="check-in">
         <div className="clock">
           <p>{formatMonthDay(today)}</p>
@@ -211,8 +208,8 @@ export function CheckInPage() {
               {phase.kind === 'idle' && phase.error && (
                 <div className="check-in-error" role="alert">
                   <p>{phase.error}</p>
-                  {phase.error.includes('已有出勤紀錄') && nextDay && (
-                    <button type="button" className="text-button" onClick={() => { demoClock.set(nextDay, DEMO_TIME); reset() }}>原型：換到下一個實習日再試</button>
+                  {phase.error.includes('已有出勤紀錄') && nextDay && server.demo && (
+                    <button type="button" className="text-button" onClick={() => { server.demo?.goTo(nextDay); reset() }}>原型：換到下一個實習日再試</button>
                   )}
                 </div>
               )}

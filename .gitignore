@@ -9,3 +9,6 @@ dist/
 *.xlsx
 *.xls
 *.csv
+# Supabase CLI 的本機狀態
+supabase/.branches/
+supabase/.temp/

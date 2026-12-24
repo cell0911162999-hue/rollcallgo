@@ -61,7 +61,7 @@ const todayRecords = [
 
 export const createMockSnapshot = (): Snapshot =>
   structuredClone({
-    interns, settings, retention: { rosterPublic: true },
+    environment: 'test', interns, settings, retention: { rosterPublic: true },
     records: [...pastRecords(), ...todayRecords], closures: [], audit: [],
   })
 

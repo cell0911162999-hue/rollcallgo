@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Dialog } from '../../components/Dialog'
-import { SAMPLE_IMPORT } from '../../data/mock'
 import { parseRoster, type ImportAction, type ImportRow } from '../../domain/roster'
 import { downloadRosterTemplate, readRosterFile } from '../../services/excel'
 import { useApp, useData } from '../../state/AppState'
@@ -8,8 +7,8 @@ import { useApp, useData } from '../../state/AppState'
 const ACTION_LABEL: Record<ImportAction, string> = { create: '新增', exists: '已在名冊', error: '有誤' }
 
 export function ImportDialog({ onClose }: { onClose(): void }) {
-  const { api, run } = useApp()
-  const { interns } = useData()
+  const { api, run, server: { demo } } = useApp()
+  const { interns, environment } = useData()
   const [preview, setPreview] = useState<{ source: string; rows: ImportRow[]; ignored: string[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -39,7 +38,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
     <Dialog title="匯入 Excel 名冊" onClose={onClose} wide>
       <div className="dialog-body">
         <p>只需要兩個欄位：實習班級、姓名。其他欄位不會讀入。</p>
-        <p className="hint">原型階段請勿選擇真實名冊。</p>
+        {environment === 'test' && <p className="hint">目前是測試環境，請勿選擇真實名冊。</p>}
         <div className="import-actions">
           <label className={busy ? 'button primary file-button disabled' : 'button primary file-button'}>
             {busy ? '讀取中' : preview ? '改選其他檔案' : '選擇 .xlsx 檔'}
@@ -48,9 +47,11 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
               onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = '' }}
             />
           </label>
-          <button type="button" className="button secondary" onClick={() => show('虛構示範名冊', SAMPLE_IMPORT)}>
-            載入示範名冊
-          </button>
+          {demo && (
+            <button type="button" className="button secondary" onClick={() => show('虛構示範名冊', demo.sampleImport)}>
+              載入示範名冊
+            </button>
+          )}
           <button type="button" className="button secondary" onClick={() => void run(downloadRosterTemplate, '已下載範本')}>
             下載範本
           </button>
@@ -80,7 +81,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
         <button
           type="button" className="button primary" disabled={!valid.length}
           onClick={async () => {
-            if (await run(() => api.importInterns(valid.map((r) => r.draft)), `已匯入 ${valid.length} 筆（測試資料）`)) onClose()
+            if (await run(() => api.importInterns(valid.map((r) => r.draft)), `已匯入 ${valid.length} 筆`)) onClose()
           }}
         >
           匯入{valid.length ? ` ${valid.length} 筆` : ''}

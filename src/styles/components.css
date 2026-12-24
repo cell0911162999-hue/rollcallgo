@@ -102,3 +102,4 @@ input:disabled, select:disabled { background: var(--soft); color: #5a686c; opaci
 .loading { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 20vh 16px; color: var(--muted); }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.env-tag { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 0.875rem; }

@@ -1,19 +1,22 @@
 /**
- * 原型用的模擬時鐘。正式環境的簽到時間一律以伺服器時間為準，
- * 此模組只用於畫面顯示與模擬資料。
+ * 畫面顯示用的時鐘。連線版以伺服器時間校正，裝置時間不準也不影響顯示；
+ * 原型可指定模擬時間。簽到時間一律由伺服器產生，不採用這裡的值。
  */
-import { DEMO_DATE, DEMO_TIME } from '../data/mock'
 import { taipeiDate } from '../domain/time'
 
-let offset = taipeiDate(DEMO_DATE, DEMO_TIME).getTime() - Date.now()
+let offset = 0
 const listeners = new Set<() => void>()
+function setOffset(value: number) {
+  offset = value
+  listeners.forEach((fn) => fn())
+}
 
-export const demoClock = {
+export const clock = {
   now: () => new Date(Date.now() + offset),
-  set(date: string, time: string) {
-    offset = taipeiDate(date, time).getTime() - Date.now()
-    listeners.forEach((fn) => fn())
-  },
+  /** 以伺服器時間校正 */
+  sync: (serverNow: string) => setOffset(new Date(serverNow).getTime() - Date.now()),
+  /** 原型專用：指定模擬時間 */
+  set: (date: string, time: string) => setOffset(taipeiDate(date, time).getTime() - Date.now()),
   subscribe(fn: () => void) {
     listeners.add(fn)
     return () => void listeners.delete(fn)

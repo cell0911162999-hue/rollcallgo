@@ -1,4 +1,4 @@
-import { createMockSnapshot } from '../data/mock'
+import { createMockSnapshot, DEMO_DATE, DEMO_TIME, SAMPLE_IMPORT } from '../data/mock'
 import {
   buildRows, hasEnded, internshipDays, isActive, isInternshipDay, REASONS, STATUS_LABEL, validateSettings,
 } from '../domain/attendance'
@@ -6,7 +6,8 @@ import { briefing } from '../domain/briefing'
 import { validateDraft } from '../domain/roster'
 import { toDateString } from '../domain/time'
 import type { AdjustedStatus, AttendanceRecord, AuditEntry, InternDraft, Snapshot } from '../domain/types'
-import { DELETE_PHRASE, NetworkError, SessionError, type DirectorApi, type PublicApi, type RealtimeListener, type Server } from './api'
+import { DELETE_PHRASE, NetworkError, SessionError, type Demo, type DirectorApi, type PublicApi, type RealtimeListener, type Server } from './api'
+import { clock } from './clock'
 import { RateLimiter } from './rateLimiter'
 
 const DEMO_ACCOUNT = 'demo-admin'
@@ -19,7 +20,7 @@ function randomToken(bytes: number): string {
  * 瀏覽器內的模擬後端：重新整理即還原，不對外傳輸，也不是安全機制。
  * 邊界刻意與正式版相同：公開端只有四個函式，主任端每次呼叫都檢查權杖。
  */
-export function createMockServer(now: () => Date, realClock: () => number = Date.now): Server {
+export function createMockServer(now: () => Date, realClock: () => number = Date.now): Server & { demo: Demo } {
   const db: Snapshot = createMockSnapshot()
   let seq = 0
   let password: string | null = null
@@ -54,12 +55,11 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
   const publicApi: PublicApi = {
     async getInfo() {
       return {
+        environment: 'test',
+        classes: [...new Set(listed().map((i) => i.className))].sort(),
         schoolName: db.settings.schoolName,
         isInternshipDay: isInternshipDay(today(), db.settings), days: internshipDays(db.settings),
       }
-    },
-    async listClasses() {
-      return [...new Set(listed().map((i) => i.className))].sort()
     },
     async listInterns(className) {
       return listed().filter((i) => i.className === className)
@@ -209,8 +209,10 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
     },
   }
 
-  const demo: Server['demo'] = {
+  const demo: Demo = {
     network: 'ok',
+    sampleImport: SAMPLE_IMPORT,
+    goTo: (date = DEMO_DATE) => clock.set(date, DEMO_TIME),
     dropRealtime: () => setConnected(false),
     async remoteCheckIn() {
       const at = now()

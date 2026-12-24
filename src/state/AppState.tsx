@@ -1,13 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppMode, Snapshot } from '../domain/types'
 import { SessionError, type DirectorApi, type Server } from '../services/api'
-import { demoClock } from '../services/clock'
-import { createMockServer } from '../services/mockServer'
-
-const server: Server = createMockServer(demoClock.now)
+import { server } from '#backend'
+import { clock } from '../services/clock'
 
 export interface LiveState {
-  connected: boolean
+  /** null：正在建立連線 */
+  connected: boolean | null
   updatedAt: Date | null
   reconnect(): Promise<void>
 }
@@ -48,13 +47,13 @@ export function useNow(): Date {
   useEffect(() => {
     const refresh = () => tick((n) => n + 1)
     const timer = setInterval(refresh, 1000)
-    const unsubscribe = demoClock.subscribe(refresh)
+    const unsubscribe = clock.subscribe(refresh)
     return () => {
       clearInterval(timer)
       unsubscribe()
     }
   }, [])
-  return demoClock.now()
+  return clock.now()
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -62,7 +61,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null)
   const [data, setData] = useState<Snapshot | null>(null)
   const [mode, setMode] = useState<AppMode>('test')
-  const [connected, setConnected] = useState(false)
+  const [connected, setConnected] = useState<boolean | null>(null)
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   const loadSeq = useRef(0)
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null)
@@ -73,6 +72,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     loadSeq.current++
     setToken(null)
     setData(null)
+    setConnected(null)
   }, [])
 
   /** 同時有多次載入時，只採用最後一次，避免舊資料蓋掉新資料 */
@@ -81,7 +81,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const next = await server.director(activeToken).load()
     if (seq !== loadSeq.current) return
     setData(next)
-    setUpdatedAt(demoClock.now())
+    setUpdatedAt(clock.now())
   }, [])
 
   const reconnect = useCallback(async () => {

@@ -13,8 +13,9 @@ import { useBoardLayout } from './useBoardLayout'
 
 /** 連線正常時只佔一行小字，中斷時才展開說明 */
 function LiveStatus() {
-  const { live } = useApp()
-  if (live.connected) return <p className="live" role="status"><i aria-hidden />模擬同步中</p>
+  const { live, server } = useApp()
+  if (live.connected === null) return <p className="live" role="status">連線中</p>
+  if (live.connected) return <p className="live" role="status"><i aria-hidden />{server.demo ? '模擬同步中' : '即時同步中'}</p>
   return (
     <div className="live-off" role="status">
       <p><strong>連線中斷</strong>{live.updatedAt && ` · 最後更新 ${toTimeString(live.updatedAt)}`}</p>

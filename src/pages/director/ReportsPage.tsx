@@ -51,11 +51,12 @@ export function ReportsPage() {
       : value ? STATUSES[column - 3] : undefined
 
   function download() {
+    const isTest = data.environment === 'test'
     const label = type === 'summary' ? '出勤統計' : '出勤明細'
     void run(
-      () => downloadSheet(`測試資料_${label}_${range.from}_${range.to}.xlsx`, label, [
-        ['測試資料：人員與紀錄皆為虛構，不得作為正式出勤依據'], header, ...body,
-      ], { headerRow: 1, statusOf }),
+      () => downloadSheet(`${isTest ? '測試資料_' : ''}${label}_${range.from}_${range.to}.xlsx`, label, [
+        ...(isTest ? [['測試資料，不得作為正式出勤依據']] : []), header, ...body,
+      ], { headerRow: isTest ? 1 : 0, statusOf }),
       `已匯出${label}`,
     )
   }

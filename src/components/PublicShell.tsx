@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import type { AppMode } from '../domain/types'
 import { journeyKeepsakes, lastSelection } from '../services/deviceStorage'
 import { useApp } from '../state/AppState'
 import { Dialog } from './Dialog'
 import { PrototypeTag } from './PrototypeTools'
 
 /** 免登入頁面的共用版面：品牌名稱、內容、頁尾 */
-export function PublicShell({ children, onForget }: { children: ReactNode; onForget?(): void }) {
+export function PublicShell({ children, environment, onForget }: { children: ReactNode; environment?: AppMode; onForget?(): void }) {
   const [privacy, setPrivacy] = useState(false)
   return (
     <div className="public">
@@ -14,7 +15,7 @@ export function PublicShell({ children, onForget }: { children: ReactNode; onFor
       {children}
       <footer className="public-footer">
         <button type="button" className="text-button" aria-haspopup="dialog" onClick={() => setPrivacy(true)}>隱私說明</button>
-        <PrototypeTag />
+        <PrototypeTag environment={environment} />
       </footer>
       {privacy && <PrivacyDialog onClose={() => setPrivacy(false)} onForget={onForget} />}
     </div>

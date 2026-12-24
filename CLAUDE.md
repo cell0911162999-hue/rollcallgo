@@ -37,6 +37,18 @@ School: Taipei Municipal Minzu Elementary School (configurable).
 15. Implement secure server-side operations for sensitive writes.
 16. Use sample records only until real-data access has been reviewed.
 
+## Backend Connection
+- The build picks one backend: prototype (mock, fictional data) without environment variables, or Supabase with them.
+  Never mix them, and never bundle mock data into a connected build.
+- Anonymous requests go only through the public-api Edge Function. anon has no table or function privileges, and
+  service_role may only execute the public_* functions.
+- The front end may contain only the project URL and the publishable key. The build rejects secret keys.
+- A 4xx response means not accepted. No response or a 5xx means unknown: ask the user to retry with the same request id.
+- Test and official data live in separate Supabase projects, labelled by app_environment.
+- Interns who do not consent to a public name are listed under an agreed alias. People with the same name in one
+  class are told apart by a note after the name.
+- Follow docs/supabase-setup.md. Test against a local Supabase before touching any cloud project.
+
 ## Privacy by Design and Data Minimization
 RollCall GO! has no contact-management function. This replaces every earlier contact feature. Do not reintroduce them.
 - Never collect phone numbers, LINE IDs, emails, student numbers, photos, addresses, universities, location,

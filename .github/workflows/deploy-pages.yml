@@ -23,7 +23,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # 未設定 repository variables 時建置為原型。兩者皆為可公開的值，不可填入 secret key
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

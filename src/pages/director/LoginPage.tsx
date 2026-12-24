@@ -24,6 +24,7 @@ export function LoginPage() {
   }
 
   async function issue() {
+    if (!server.demo) return
     const demo = await server.demo.issueCredentials()
     setAccount(demo.account)
     setPassword(demo.password)
@@ -38,14 +39,14 @@ export function LoginPage() {
         {error && <p className="error-box" role="alert">{error}</p>}
         <label className="field">
           <span>管理員帳號</span>
-          <input value={account} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setAccount(e.target.value)} />
+          <input value={account} autoComplete={server.demo ? 'off' : 'username'} autoCapitalize="none" spellCheck={false} onChange={(e) => setAccount(e.target.value)} />
         </label>
         <label className="field">
           <span>密碼</span>
-          <input type="password" value={password} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
+          <input type="password" value={password} autoComplete={server.demo ? 'off' : 'current-password'} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        <button type="submit" className="button primary large" disabled={busy}>登入</button>
-        <button type="button" className="text-button" onClick={issue}>原型：產生示範帳密並填入</button>
+        <button type="submit" className="button primary large" disabled={busy}>{busy ? '登入中' : '登入'}</button>
+        {server.demo && <button type="button" className="text-button" onClick={issue}>原型：產生示範帳密並填入</button>}
       </form>
     </main>
     </PublicShell>

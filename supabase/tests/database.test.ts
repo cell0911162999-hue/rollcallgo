@@ -154,7 +154,7 @@ describe('免登入端', () => {
     expect(await rows('select * from public.public_classes() as c')).toEqual([{ c: '101' }, { c: '102' }])
     expect(await rows(`select * from public.public_interns('101')`)).toEqual([{ id: A, name: '測試甲' }])
     const [{ info }] = (await rows('select public.public_info() as info')) as [{ info: object }]
-    expect(Object.keys(info).sort()).toEqual(['days', 'is_internship_day', 'school_name', 'server_now'])
+    expect(Object.keys(info).sort()).toEqual(['days', 'environment', 'is_internship_day', 'school_name', 'server_now'])
     expect((info as { days: string[] }).days).toHaveLength(15)
   })
   it.each([

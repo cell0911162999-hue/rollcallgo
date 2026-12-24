@@ -9,11 +9,11 @@ import { useApp, useData } from '../../state/AppState'
 
 export function CloseDayDialog({ date, rows, day, onClose }: { date: DateString; rows: AttendanceRow[]; day: Briefing; onClose(): void }) {
   const { api, run } = useApp()
-  const { settings, closures } = useData()
+  const { settings, closures, environment } = useData()
   const copy = useCopy()
   const closure = closures.find((c) => c.date === date)
   const [acknowledged, setAcknowledged] = useState(false)
-  const summary = dailySummary({ schoolName: settings.schoolName, date, rows, closure, isTest: true })
+  const summary = dailySummary({ schoolName: settings.schoolName, date, rows, closure, isTest: environment === 'test' })
 
   return (
     <Dialog title="今日結案" onClose={onClose} dismissable>

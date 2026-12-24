@@ -24,13 +24,32 @@ export function JourneyPage() {
   const { server } = useApp()
   const today = toDateString(useNow())
   const [info, setInfo] = useState<PublicInfo | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [preview, setPreview] = useState(false)
   const [keepsakes] = useState(() => {
     const last = lastSelection.read()
     return last ? journeyKeepsakes.read(last.internId) : []
   })
-  useEffect(() => { void server.public.getInfo().then(setInfo) }, [server, today])
-  if (!info) return <PublicShell><main className="journey" /></PublicShell>
+  useEffect(() => {
+    setFailed(false)
+    server.public.getInfo().then(setInfo).catch(() => setFailed(true))
+  }, [server, today, attempt])
+  if (!info) {
+    return (
+      <PublicShell>
+        <main className="journey">
+          {failed && (
+            <section className="outcome" role="alert">
+              <h1>旅程沒有載入完成</h1>
+              <p>請檢查網路後再試一次。</p>
+              <button type="button" className="button primary xlarge" onClick={() => setAttempt(attempt + 1)}>重新載入</button>
+            </section>
+          )}
+        </main>
+      </PublicShell>
+    )
+  }
 
   const { days } = info
   const actual = journeyState(days, today, keepsakes)
@@ -41,7 +60,7 @@ export function JourneyPage() {
     : `第 ${state.day} 天，共 ${state.total} 天`
 
   return (
-    <PublicShell>
+    <PublicShell environment={info.environment}>
       <main className="journey">
         {state.finished && (
           <section className="finale" aria-labelledby="finale-title">
@@ -95,11 +114,11 @@ export function JourneyPage() {
         </section>
 
         <InstallHint />
-        <div>
+        {server.demo && <div>
           <button type="button" className="text-button" aria-pressed={preview} onClick={() => { setPreview(!preview); window.scrollTo(0, 0) }}>
             原型：{preview ? '結束預覽' : '預覽實習結束畫面'}
           </button>
-        </div>
+        </div>}
       </main>
     </PublicShell>
   )

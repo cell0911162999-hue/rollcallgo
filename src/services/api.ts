@@ -1,5 +1,5 @@
 import type {
-  AdjustedStatus, DateString, InternDraft, Settings, Snapshot,
+  AdjustedStatus, AppMode, DateString, InternDraft, Settings, Snapshot,
 } from '../domain/types'
 
 /**
@@ -8,7 +8,6 @@ import type {
  */
 export interface PublicApi {
   getInfo(): Promise<PublicInfo>
-  listClasses(): Promise<string[]>
   /** 只含目前啟用者。主任停用姓名選單或實習結束後為空 */
   listInterns(className: string): Promise<PublicIntern[]>
   /** 日期與重複與否皆由後端判定，時間取伺服器時間 */
@@ -16,10 +15,13 @@ export interface PublicApi {
 }
 
 export interface PublicInfo {
+  environment: AppMode
   schoolName: string
   isInternshipDay: boolean
   /** 全部實習日，用於旅程進度 */
   days: DateString[]
+  /** 有人可簽到的班級。姓名選單停用或實習結束後為空 */
+  classes: string[]
 }
 
 export interface PublicIntern {
@@ -83,15 +85,27 @@ export interface Server {
     /** 重新連線；失敗時拋出 NetworkError */
     reconnect(): Promise<void>
   }
-  /** 原型專用工具，正式版沒有這些功能 */
-  demo: {
-    /** 隨機產生本次示範密碼，只存在記憶體 */
-    issueCredentials(): Promise<{ account: string; password: string }>
-    /** 模擬另一支手機完成簽到；沒有人可簽到時回傳 null */
-    remoteCheckIn(): Promise<string | null>
-    /** 模擬即時連線中斷；中斷期間不會收到變更通知 */
-    dropRealtime(): void
-    /** drop_response：請求已處理但回應遺失 */
-    network: 'ok' | 'offline' | 'drop_response'
-  }
+  /** 原型專用工具，連線版沒有 */
+  demo?: Demo
+}
+
+/** 連線版的主任端，登入時才載入 */
+export interface DirectorBackend extends Pick<Server, 'realtime' | 'signIn'> {
+  api: DirectorApi
+  signOut(): Promise<void>
+}
+
+export interface Demo {
+  /** 換到指定日期的示範時刻；未指定時還原 */
+  goTo(date?: DateString): void
+  /** 示範匯入用的虛構名冊 */
+  sampleImport: unknown[][]
+  /** 隨機產生本次示範密碼，只存在記憶體 */
+  issueCredentials(): Promise<{ account: string; password: string }>
+  /** 模擬另一支手機完成簽到；沒有人可簽到時回傳 null */
+  remoteCheckIn(): Promise<string | null>
+  /** 模擬即時連線中斷；中斷期間不會收到變更通知 */
+  dropRealtime(): void
+  /** drop_response：請求已處理但回應遺失 */
+  network: 'ok' | 'offline' | 'drop_response'
 }

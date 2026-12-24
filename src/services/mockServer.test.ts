@@ -1,14 +1,14 @@
 import { beforeEach, expect, it } from 'vitest'
 import { DEMO_DATE } from '../data/mock'
 import { taipeiDate } from '../domain/time'
-import type { DirectorApi, Server } from './api'
+import type { DirectorApi } from './api'
 import { createMockServer } from './mockServer'
 
 let seq = 0
 const missingId = 'mock-2'
 let now = new Date()
 let clock = 0
-let server: Server
+let server: ReturnType<typeof createMockServer>
 /** 未指定 requestId 時，每次視為新的簽到 */
 const checkIn = (internId: string, requestId = `r${++seq}`) => server.public.checkIn({ internId, requestId })
 let api: DirectorApi
@@ -21,18 +21,18 @@ beforeEach(async () => {
 })
 
 it('公開端只提供班級、姓名與識別碼', async () => {
-  expect(await server.public.listClasses()).toEqual(['101', '102', '201', '202'])
+  expect((await server.public.getInfo()).classes).toEqual(['101', '102', '201', '202'])
   const list = await server.public.listInterns('101')
   expect(list.map((i) => i.name).sort()).toEqual(['林予安', '陳柏睿'].sort())
   expect(Object.keys(list[0]!).sort()).toEqual(['id', 'name'])
-  expect(Object.keys(await server.public.getInfo()).sort()).toEqual(['days', 'isInternshipDay', 'schoolName'])
+  expect(Object.keys(await server.public.getInfo()).sort()).toEqual(['classes', 'days', 'environment', 'isInternshipDay', 'schoolName'])
 })
 it('已停用者或姓名選單停用時不出現，也不能從公開端簽到', async () => {
   await api.setInternActive(missingId, false)
   expect((await server.public.listInterns('101')).map((i) => i.name)).toEqual(['林予安'])
   await expect(checkIn(missingId)).rejects.toThrow('找不到')
   await api.setRosterPublic(false)
-  expect(await server.public.listClasses()).toEqual([])
+  expect((await server.public.getInfo()).classes).toEqual([])
   expect(await server.public.listInterns('101')).toEqual([])
   await expect(checkIn('mock-5')).rejects.toThrow('未開放')
 })
@@ -138,7 +138,7 @@ it('實習結束後停止簽到與姓名選單，可封存與刪除，異動紀�
   await expect(api.setArchived(true)).rejects.toThrow('結束後')
   await api.setAttendance(missingId, DEMO_DATE, 'present', '現場確認已到校')
   now = taipeiDate('2027-04-03', '07:10')
-  expect(await server.public.listClasses()).toEqual([])
+  expect((await server.public.getInfo()).classes).toEqual([])
   await expect(checkIn('mock-1')).rejects.toThrow('已結束')
   await expect(api.deleteInternshipData(true, '確認刪除')).rejects.toThrow('先封存')
   await api.setArchived(true)

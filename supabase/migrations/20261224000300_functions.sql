@@ -99,6 +99,7 @@ end $$;
 create function public.public_info() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
+    'environment', (select name from public.app_environment),
     'school_name', school_name, 'is_internship_day', private.is_internship_day(private.taipei_date(now())),
     'days', private.internship_days(), 'server_now', now()
   ) from public.settings
@@ -348,6 +349,7 @@ to service_role;
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    alter publication supabase_realtime add table public.attendance_records, public.day_closures;
+    alter publication supabase_realtime add table
+      public.attendance_records, public.day_closures, public.interns, public.settings;
   end if;
 end $$;

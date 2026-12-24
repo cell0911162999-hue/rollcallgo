@@ -79,6 +79,8 @@ export interface Retention {
 }
 
 export interface Snapshot {
+  /** 資料庫所屬環境。測試與正式為兩個獨立專案 */
+  environment: AppMode
   interns: Intern[]
   records: AttendanceRecord[]
   closures: DayClosure[]

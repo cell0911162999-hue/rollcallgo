@@ -16,9 +16,10 @@ alter table public.attendance_records enable row level security;
 alter table public.day_closures enable row level security;
 alter table public.audit_log enable row level security;
 
--- Supabase 預設會把 public 的資料表權限授予 anon 與 authenticated，先全部收回
+-- Supabase 預設會把 public 的資料表權限授予 anon、authenticated 與 service_role，先全部收回。
+-- service_role 只能呼叫 public_* 函式，Edge Function 即使有漏洞也無法直接讀寫名冊與出勤
 revoke all on public.app_environment, public.settings, public.interns, public.directors,
-  public.attendance_records, public.day_closures, public.audit_log from public, anon, authenticated;
+  public.attendance_records, public.day_closures, public.audit_log from public, anon, authenticated, service_role;
 grant select on public.app_environment, public.settings, public.interns, public.directors,
   public.attendance_records, public.day_closures, public.audit_log to authenticated;
 
