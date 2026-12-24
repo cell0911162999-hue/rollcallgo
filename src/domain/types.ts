@@ -3,7 +3,6 @@ export type DateString = string
 /** 台北時區的時間字串，格式 HH:mm */
 export type TimeString = string
 
-export type Role = 'intern' | 'director'
 export type AppMode = 'test' | 'official'
 
 /** 會寫入資料庫的狀態 */
@@ -17,7 +16,9 @@ export interface Intern {
   name: string
   className: string
   university: string
-  /** 聯絡資料僅限主任讀取；實習生端取得的資料不含這兩欄 */
+  /** 本人同意在免登入的簽到頁公開姓名與班級；未同意者由主任補登 */
+  publicConsent: boolean
+  /** 聯絡資料僅限主任讀取，不可出現在公開介面 */
   phone?: string
   email?: string
   /** 列入點名的起訖日（含 rosterSince，不含 inactiveSince） */
@@ -25,19 +26,24 @@ export interface Intern {
   inactiveSince?: DateString
 }
 
-export type InternDraft = Pick<
-  Intern,
-  'code' | 'name' | 'className' | 'university' | 'phone' | 'email'
->
+/** 未提供（undefined）的欄位在更新時保留原值 */
+export interface InternDraft {
+  code: string
+  name: string
+  className: string
+  university?: string
+  phone?: string
+  email?: string
+  publicConsent?: boolean
+}
 
 export interface GpsReading {
   distanceM: number
   accuracyM: number
 }
 
-export type GpsResult =
-  | { kind: 'reading'; reading: GpsReading }
-  | { kind: 'denied' }
+/** 裝置回報的位置，可能被偽造；null 表示未取得定位 */
+export type DeviceLocation = { latitude: number; longitude: number; accuracyM: number } | null
 
 export interface AttendanceRecord {
   id: string
@@ -52,18 +58,6 @@ export interface AttendanceRecord {
 
 /** 主任可指定的結果；missing 代表刪除紀錄，回到未簽到 */
 export type AdjustedStatus = 'present' | 'late' | 'leave' | 'missing'
-export type RequestedStatus = 'present' | 'late' | 'leave'
-
-export interface CorrectionRequest {
-  id: string
-  internId: string
-  date: DateString
-  requestedStatus: RequestedStatus
-  reason: string
-  state: 'pending' | 'approved' | 'rejected'
-  createdAt: string
-  reviewNote?: string
-}
 
 export interface AuditEntry {
   id: string
@@ -99,10 +93,7 @@ export interface Snapshot {
   interns: Intern[]
   records: AttendanceRecord[]
   contactLogs: ContactLog[]
-  corrections: CorrectionRequest[]
-  /** 由新到舊；實習生端永遠為空 */
+  /** 由新到舊 */
   audit: AuditEntry[]
   settings: Settings
 }
-
-export type Session = { role: 'director' } | { role: 'intern'; internId: string }

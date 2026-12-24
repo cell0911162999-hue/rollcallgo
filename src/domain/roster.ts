@@ -1,6 +1,7 @@
 import type { Intern, InternDraft } from './types'
 
-export const ROSTER_HEADERS = ['實習編號', '姓名', '實習班級', '就讀學校', '手機', 'Email'] as const
+const REQUIRED_HEADERS = ['實習編號', '姓名', '實習班級'] as const
+export const ROSTER_HEADERS = [...REQUIRED_HEADERS, '就讀學校', '手機', 'Email', '同意公開'] as const
 export const MAX_IMPORT_ROWS = 500
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024
 
@@ -38,7 +39,7 @@ export function parseRoster(
   sheet: readonly (readonly unknown[])[], existing: Intern[],
 ): { rows: ImportRow[]; fatal?: string } {
   const header = (sheet[0] ?? []).map(text)
-  const missing = ROSTER_HEADERS.filter((h) => !header.includes(h))
+  const missing = REQUIRED_HEADERS.filter((h) => !header.includes(h))
   if (missing.length) {
     return { rows: [], fatal: `第一列缺少欄位：${missing.join('、')}。請使用名冊範本。` }
   }
@@ -52,15 +53,21 @@ export function parseRoster(
   const firstLine = new Map<string, number>()
   const rows = body.map(({ cells, line }): ImportRow => {
     const cell = (h: (typeof ROSTER_HEADERS)[number]) => cells[header.indexOf(h)]
+    const has = (h: (typeof ROSTER_HEADERS)[number]) => header.includes(h)
+    const consent = text(cell('同意公開'))
     const draft: InternDraft = {
       code: text(cell('實習編號')).toUpperCase(),
       name: text(cell('姓名')),
       className: text(cell('實習班級')),
-      university: text(cell('就讀學校')),
-      phone: normalizePhone(cell('手機')),
-      email: text(cell('Email')),
+      // 檔案沒有的欄位不帶入，更新時保留原值
+      ...(has('就讀學校') && { university: text(cell('就讀學校')) }),
+      ...(has('手機') && { phone: normalizePhone(cell('手機')) }),
+      ...(has('Email') && { email: text(cell('Email')) }),
+      // 必須明確填「是」才公開；空白視為未同意
+      ...(has('同意公開') && { publicConsent: consent === '是' }),
     }
     const errors = validateDraft(draft)
+    if (consent && consent !== '是' && consent !== '否') errors.push('同意公開請填「是」或「否」')
     const seen = firstLine.get(draft.code)
     if (draft.code && seen) errors.push(`實習編號與第 ${seen} 列重複`)
     else if (draft.code) firstLine.set(draft.code, line)

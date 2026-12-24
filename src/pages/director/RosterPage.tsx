@@ -7,7 +7,7 @@ import { ImportDialog } from './ImportDialog'
 import { InternDialog } from './InternDialog'
 
 export function RosterPage() {
-  const { repository, run } = useApp()
+  const { api, run } = useApp()
   const { interns } = useData()
   const [query, setQuery] = useState('')
   const [className, setClassName] = useState('')
@@ -44,7 +44,7 @@ export function RosterPage() {
       </div>
       {list.length === 0 ? <p className="empty-line">沒有符合條件的實習生。請調整搜尋條件，或匯入名冊。</p> : (
         <table className="data-table stack">
-          <thead><tr><th>班級</th><th>姓名</th><th>實習編號</th><th>就讀學校</th><th>手機</th><th>點名</th><th><span className="sr-only">操作</span></th></tr></thead>
+          <thead><tr><th>班級</th><th>姓名</th><th>實習編號</th><th>就讀學校</th><th>手機</th><th>簽到頁</th><th>點名</th><th><span className="sr-only">操作</span></th></tr></thead>
           <tbody>
             {list.map((i) => (
               <tr key={i.id} className={i.inactiveSince ? 'row-inactive' : undefined}>
@@ -53,12 +53,13 @@ export function RosterPage() {
                 <td data-label="實習編號">{i.code}</td>
                 <td data-label="就讀學校">{i.university || '未提供'}</td>
                 <td data-label="手機">{maskPhone(i.phone)}</td>
+                <td data-label="簽到頁">{i.publicConsent ? '同意公開' : '不公開'}</td>
                 <td data-label="點名">
                   <label className="switch">
                     <input
                       type="checkbox" role="switch" checked={!i.inactiveSince} aria-label={`將${i.name}列入點名`}
                       onChange={(e) => void run(
-                        () => repository.setInternActive(i.id, e.target.checked),
+                        () => api.setInternActive(i.id, e.target.checked),
                         e.target.checked ? `已將${i.name}列入點名` : `已停止${i.name}的點名，過去紀錄保留`,
                       )}
                     />

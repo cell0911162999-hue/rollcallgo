@@ -22,16 +22,6 @@ begin
   end if;
 end $$;
 
-create function private.require_intern() returns uuid
-language plpgsql stable security definer set search_path = '' as $$
-declare v_id uuid := private.my_intern_id();
-begin
-  if v_id is null then
-    raise exception '只有實習生可以執行這個操作' using errcode = '42501';
-  end if;
-  return v_id;
-end $$;
-
 create function private.require_roster(p_intern_id uuid, p_date date) returns void
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -95,19 +85,68 @@ begin
   )
   on conflict (intern_id, date) do nothing
   returning * into v_record;
-  if v_record.id is null then raise exception '今日已有出勤紀錄'; end if;
+  if v_record.id is null then raise exception '今日已有出勤紀錄，不需重複簽到。如有疑問請洽人事主任'; end if;
   return v_record;
 end $$;
 
-create function public.check_in(
-  p_latitude double precision default null, p_longitude double precision default null,
-  p_accuracy_m double precision default null
-) returns public.attendance_records
+-- 免登入端 -------------------------------------------------------------------
+-- 只授權 service_role，由 Edge Function 在檢查輸入與頻率後呼叫。
+-- 回傳內容即為公開範圍，不得增加聯絡、定位或出勤欄位。
+
+-- 獨立呼叫、獨立交易：若與簽到同一交易，簽到失敗時計數會一併還原
+create function public.consume_rate_limit(p_key text, p_limit integer, p_seconds integer) returns boolean
 language plpgsql security definer set search_path = '' as $$
+declare v_since timestamptz := clock_timestamp() - make_interval(secs => p_seconds);
 begin
-  perform set_config('app.reason', '', true);
-  return private.check_in_at(private.require_intern(), p_latitude, p_longitude, p_accuracy_m, now());
+  perform pg_advisory_xact_lock(hashtextextended(p_key, 0));
+  delete from private.rate_limits where key = p_key and at <= v_since;
+  if (select count(*) from private.rate_limits where key = p_key) >= p_limit then return false; end if;
+  insert into private.rate_limits (key) values (p_key);
+  return true;
 end $$;
+
+create function public.public_info() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'school_name', school_name, 'is_internship_day', private.is_internship_day(private.taipei_date(now())),
+    'opens_at', opens_at, 'on_time_until', on_time_until, 'closes_at', closes_at, 'server_now', now()
+  ) from public.settings
+$$;
+
+create function private.public_interns_on(p_date date) returns setof public.interns
+language sql stable security definer set search_path = '' as $$
+  select * from public.interns
+  where public_consent and roster_since <= p_date and (inactive_since is null or p_date < inactive_since)
+$$;
+
+create function public.public_classes() returns setof text
+language sql stable security definer set search_path = '' as $$
+  select distinct class_name from private.public_interns_on(private.taipei_date(now())) order by 1
+$$;
+
+-- 同班同名時才附上實習編號
+create function public.public_interns(p_class_name text) returns table (id uuid, label text)
+language sql stable security definer set search_path = '' as $$
+  select i.id, case when count(*) over (partition by i.name) > 1 then i.name || '（' || i.code || '）' else i.name end
+  from private.public_interns_on(private.taipei_date(now())) i
+  where i.class_name = p_class_name order by 2
+$$;
+
+create function public.public_check_in(
+  p_intern_id uuid, p_latitude double precision, p_longitude double precision, p_accuracy_m double precision
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v public.attendance_records;
+begin
+  if not exists (select 1 from private.public_interns_on(private.taipei_date(now())) i where i.id = p_intern_id) then
+    raise exception '找不到這位實習生，請重新選擇或洽人事主任';
+  end if;
+  perform set_config('app.reason', '免登入簽到', true);
+  v := private.check_in_at(p_intern_id, p_latitude, p_longitude, p_accuracy_m, now());
+  return jsonb_build_object('status', v.status, 'checked_in_at', v.check_in_at);
+end $$;
+
+-- 主任端 ---------------------------------------------------------------------
 
 -- p_status 為 null 表示改回未簽到（刪除紀錄，稽核保留原內容）
 create function private.apply_status(p_intern_id uuid, p_date date, p_status public.attendance_status, p_reason text)
@@ -137,59 +176,31 @@ begin
   perform private.apply_status(p_intern_id, p_date, p_status, p_reason);
 end $$;
 
-create function public.submit_correction(p_date date, p_status public.attendance_status, p_reason text)
-returns uuid language plpgsql security definer set search_path = '' as $$
-declare v_intern uuid := private.require_intern(); v_id uuid;
-begin
-  if p_date > private.taipei_date(now()) then raise exception '不可申請更正未來的日期'; end if;
-  perform private.require_roster(v_intern, p_date);
-  perform set_config('app.reason', '', true);
-  insert into public.correction_requests (intern_id, date, requested_status, reason)
-  values (v_intern, p_date, p_status, trim(p_reason)) returning id into v_id;
-  return v_id;
-exception when unique_violation then
-  raise exception '這一天已有待審核的申請';
-end $$;
-
-create function public.review_correction(p_id uuid, p_approve boolean, p_note text default null)
-returns void language plpgsql security definer set search_path = '' as $$
-declare r public.correction_requests;
-begin
-  perform private.require_director();
-  if p_approve is null then raise exception '請選擇核准或退回'; end if;
-  if not p_approve and coalesce(trim(p_note), '') = '' then raise exception '退回時請填寫原因'; end if;
-  select * into r from public.correction_requests where id = p_id for update;
-  if r.id is null then raise exception '找不到這件申請'; end if;
-  if r.state <> 'pending' then raise exception '這件申請已經審核過'; end if;
-  perform set_config('app.reason', coalesce(trim(p_note), ''), true);
-  update public.correction_requests set
-    state = (case when p_approve then 'approved' else 'rejected' end)::public.correction_state,
-    reviewed_by = auth.uid(), reviewed_at = now(), review_note = nullif(trim(p_note), '')
-  where id = p_id;
-  if p_approve then
-    perform private.apply_status(r.intern_id, r.date, r.requested_status, left('更正申請：' || r.reason, 200));
-  end if;
-end $$;
-
+-- 未提供的欄位在更新時保留原值
 create function private.upsert_intern(p_id uuid, p jsonb) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid;
 begin
   if p_id is null then
-    insert into public.interns (code, name, class_name, university, roster_since)
+    insert into public.interns (code, name, class_name, university, public_consent, roster_since)
     values (upper(trim(p ->> 'code')), trim(p ->> 'name'), trim(p ->> 'class_name'),
-            coalesce(trim(p ->> 'university'), ''), private.taipei_date(now()))
+            coalesce(trim(p ->> 'university'), ''), coalesce((p ->> 'public_consent')::boolean, false),
+            private.taipei_date(now()))
     returning id into v_id;
   else
     update public.interns set
       code = upper(trim(p ->> 'code')), name = trim(p ->> 'name'),
-      class_name = trim(p ->> 'class_name'), university = coalesce(trim(p ->> 'university'), '')
+      class_name = trim(p ->> 'class_name'),
+      university = coalesce(trim(p ->> 'university'), university),
+      public_consent = coalesce((p ->> 'public_consent')::boolean, public_consent)
     where id = p_id returning id into v_id;
     if v_id is null then raise exception '找不到這位實習生'; end if;
   end if;
   insert into public.intern_contacts (intern_id, phone, email)
   values (v_id, nullif(trim(p ->> 'phone'), ''), nullif(trim(p ->> 'email'), ''))
-  on conflict (intern_id) do update set phone = excluded.phone, email = excluded.email;
+  on conflict (intern_id) do update set
+    phone = case when p ? 'phone' then excluded.phone else intern_contacts.phone end,
+    email = case when p ? 'email' then excluded.email else intern_contacts.email end;
   return v_id;
 exception
   when unique_violation then raise exception '實習編號 % 已存在', p ->> 'code';
@@ -265,16 +276,13 @@ language sql stable set search_path = '' as $$ select now() $$;
 -- 執行權限：函式預設開放給所有人，全部收回後逐一授權 -------------------------
 revoke execute on all functions in schema private from public, anon, authenticated;
 grant usage on schema private to authenticated;
-grant execute on function private.is_director(), private.my_intern_id() to authenticated;
+grant execute on function private.is_director() to authenticated;
 
 do $$
 declare f regprocedure;
 begin
   foreach f in array array[
-    'public.check_in(double precision,double precision,double precision)',
     'public.set_attendance(uuid,date,public.attendance_status,text)',
-    'public.submit_correction(date,public.attendance_status,text)',
-    'public.review_correction(uuid,boolean,text)',
     'public.save_intern(jsonb,uuid)',
     'public.import_interns(jsonb)',
     'public.set_intern_active(uuid,boolean)',
@@ -287,10 +295,21 @@ begin
   end loop;
 end $$;
 
+revoke execute on function
+  public.consume_rate_limit(text, integer, integer), public.public_info(), public.public_classes(),
+  public.public_interns(text),
+  public.public_check_in(uuid, double precision, double precision, double precision)
+from public, anon, authenticated;
+grant execute on function
+  public.consume_rate_limit(text, integer, integer), public.public_info(), public.public_classes(),
+  public.public_interns(text),
+  public.public_check_in(uuid, double precision, double precision, double precision)
+to service_role;
+
 -- 即時同步；Realtime 仍會套用各表的 RLS
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    alter publication supabase_realtime add table public.attendance_records, public.correction_requests;
+    alter publication supabase_realtime add table public.attendance_records;
   end if;
 end $$;

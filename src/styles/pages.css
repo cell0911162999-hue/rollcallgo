@@ -42,6 +42,8 @@
 .dashboard h2 { margin-bottom: 10px; }
 .class-board { border-top: 1px solid var(--line-strong); }
 .class-row { display: grid; grid-template-columns: 88px 1fr; gap: 16px; align-items: start; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.class-head p { margin-top: 6px; text-align: center; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.class-board + .hint { margin-top: 12px; }
 .class-row h3 { line-height: 0; }
 .class-row h3 .plaque { line-height: 1.6; }
 .people { display: grid; gap: 12px; }
@@ -113,55 +115,37 @@
   .save-bar { bottom: 0; }
 }
 
-/* 實習生簽到 */
-.check-in { display: grid; gap: 24px; max-width: 460px; margin: 0 auto; }
-.intern-id { display: flex; align-items: center; gap: 18px; }
-.intern-id p { color: var(--muted); }
-.clock { padding: 18px 0; border-block: 1px solid var(--line-strong); }
-.clock-time { font-size: clamp(3.25rem, 17vw, 4.5rem); line-height: 1.15; font-weight: 700; color: var(--teal); letter-spacing: -0.01em; }
+/* 免登入簽到 */
+.check-in { display: grid; gap: 22px; max-width: 460px; margin: 0 auto; padding: 24px 16px 40px; }
+.check-in h1 { font-size: 1.375rem; }
+.clock p:not(.clock-time) { color: var(--muted); }
+.clock-time { font-size: clamp(3rem, 16vw, 4.25rem); line-height: 1.2; font-weight: 700; color: var(--teal); letter-spacing: -0.01em; }
+.check-in-form { display: grid; gap: 16px; }
+.check-in-form .field select { min-height: 54px; font-size: 1.125rem; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.check input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--teal); }
 .window-note { padding: 12px 14px; background: var(--mint-soft); border-left: 4px solid var(--teal); }
 .window-late { background: var(--late-bg); border-color: var(--late); color: var(--late); font-weight: 600; }
 .window-closed { background: var(--missing-bg); border-color: var(--missing); color: var(--missing); font-weight: 600; }
-.locate { display: grid; gap: 14px; }
-.scenario { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.gps-result { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--radius); }
-.gps-result svg { flex: none; margin-top: 3px; }
-.gps-result p { font-size: 0.9375rem; }
-.gps-result.ok { background: var(--present-bg); color: var(--present); }
-.gps-result.warn { background: var(--gps-bg); color: var(--gps); }
-.receipt { display: grid; gap: 8px; padding: 22px 20px; background: var(--surface); border: 1px solid var(--line); border-top: 5px solid var(--teal); }
+.scenario { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 14px; border: 1px dashed var(--line-strong); }
+.scenario legend { float: left; grid-column: 1 / -1; font-size: 0.875rem; }
+.receipt { display: grid; justify-items: center; gap: 10px; padding: 28px 20px; text-align: center; background: var(--surface); border: 1px solid var(--line); border-top: 5px solid var(--teal); }
 .receipt h2 { font-size: 1.5rem; }
+.receipt-icon { color: var(--present); }
+.receipt-icon.gps { color: var(--gps); }
+.receipt-time { font-size: 3rem; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.receipt-who { display: flex; align-items: center; gap: 12px; font-size: 1.25rem; }
+.receipt .button { margin-top: 8px; }
+.director-link { justify-self: center; padding: 10px; color: var(--teal); text-underline-offset: 3px; }
+.login-intro a { color: var(--mint); text-underline-offset: 3px; }
+.demo-tool { display: grid; gap: 8px; justify-items: start; padding: 14px; border: 1px dashed var(--line-strong); }
 
-.tally { display: grid; grid-template-columns: repeat(5, 1fr); margin-bottom: 20px; border-block: 1px solid var(--line-strong); }
-.tally div { display: flex; flex-direction: column; padding: 10px 0; }
-.tally dt { font-size: 0.875rem; color: var(--muted); }
-.tally dd { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.tally small { margin-left: 2px; font-size: 0.875rem; font-weight: 400; }
-.record-list { background: var(--surface); border: 1px solid var(--line); }
-.record-list li { display: grid; grid-template-columns: 1fr 4em auto; gap: 2px 12px; align-items: center; padding: 12px 16px; }
-.record-list li + li { border-top: 1px solid var(--line); }
-.record-list .badge { justify-self: end; }
-.record-time { color: var(--muted); }
-.record-note { grid-column: 1 / -1; font-size: 0.875rem; color: var(--muted); }
-
-/* 出勤調整與審核 */
+/* 出勤調整與異動 */
 .adjust-current { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 16px 20px 0; }
-.text-button { grid-column: 1 / -1; justify-self: start; min-height: 44px; margin: -6px 0 -10px; padding: 0; border: 0; background: none; color: var(--teal); font-size: 0.9375rem; text-decoration: underline; text-underline-offset: 3px; }
-.review { display: grid; gap: 32px; }
-.review h2 { margin-bottom: 10px; }
-.request { display: grid; gap: 12px; padding: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.request + .request { margin-top: 12px; }
-.request h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 1.125rem; }
-.request h3 span { font-size: 0.9375rem; font-weight: 400; color: var(--muted); }
-.request-change { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.request blockquote { margin: 0; padding: 10px 14px; background: var(--bg); overflow-wrap: anywhere; }
-.request-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .audit-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line-strong); }
 .audit-list li { display: grid; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .audit-list time, .audit-list span { font-size: 0.875rem; color: var(--muted); }
-.review .hint { margin-top: 10px; }
 .data-table .cell-note { white-space: normal; min-width: 8em; }
-@media (min-width: 1000px) { .review { grid-template-columns: 1fr 1fr; gap: 40px; } }
 @media (max-width: 400px) {
   .class-row { grid-template-columns: 68px 1fr; gap: 12px; }
   .class-row .plaque { width: 68px; }

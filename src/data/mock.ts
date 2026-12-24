@@ -36,6 +36,7 @@ const interns: Intern[] = people.map(([code, name, className]) => ({
   id: `mock-${code.toLowerCase()}`,
   code, name, className,
   university: '虛構示範大學',
+  publicConsent: true,
   phone: `0900${className}00${code.at(-1)}`,
   email: `${code.toLowerCase()}@example.com`,
   rosterSince: settings.startDate,
@@ -86,19 +87,14 @@ export const createMockSnapshot = (): Snapshot =>
     interns, settings,
     records: [...pastRecords(), ...todayRecords],
     contactLogs: [], audit: [],
-    corrections: [{
-      id: 'correction-sample', internId: id(2), date: DEMO_DATE, requestedStatus: 'present' as const,
-      reason: '七點四十五分已到校，手機沒電，充電後才簽到。', state: 'pending' as const,
-      createdAt: taipeiDate(DEMO_DATE, '08:05').toISOString(),
-    }],
   })
 
 /** 匯入示範：含新增、更新與各種錯誤列 */
 export const SAMPLE_IMPORT: unknown[][] = [
-  ['實習編號', '姓名', '實習班級', '就讀學校', '手機', 'Email'],
-  ['T101-3', '許安琪', '101', '虛構示範大學', 900000103, 't101-3@example.com'],
-  ['T202-3', '蔡明軒', '202', '虛構示範大學', '0900-000-203', 't202-3@example.com'],
-  ['T102-2', '吳承翰', '201', '虛構示範大學', '0900102002', 't102-2@example.com'],
-  ['T201-3', '', '201', '虛構示範大學', '0900000204', 't201-3@example.com'],
-  ['T101-3', '曾雅筑', '一年一班', '虛構示範大學', '12345', 't101-4@example.com'],
+  ['實習編號', '姓名', '實習班級', '就讀學校', '手機', 'Email', '同意公開'],
+  ['T101-3', '許安琪', '101', '虛構示範大學', 900000103, 't101-3@example.com', '是'],
+  ['T202-3', '蔡明軒', '202', '虛構示範大學', '0900-000-203', '', '否'],
+  ['T102-2', '吳承翰', '201', '虛構示範大學', '0900102002', 't102-2@example.com', '是'],
+  ['T201-3', '', '201', '虛構示範大學', '0900000204', 't201-3@example.com', '是'],
+  ['T101-3', '曾雅筑', '一年一班', '虛構示範大學', '12345', 't101-4@example.com', '是'],
 ]

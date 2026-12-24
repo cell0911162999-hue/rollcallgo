@@ -16,8 +16,8 @@ School: Taipei Municipal Minzu Elementary School (configurable).
 - Excel import/export
 
 ## Roles
-- Intern: sign in, check own attendance, request correction
-- Director: manage classes, roster, contacts, attendance, schedules, and reports
+- Intern: check in without an account (select class and name). No access to attendance history.
+- Director: sign in with a separate administrator account; manage classes, roster, contacts, attendance, schedules, and reports
 
 ## Requirements
 1. Group interns by assigned classroom, e.g. Class 101.
@@ -26,7 +26,7 @@ School: Taipei Municipal Minzu Elementary School (configurable).
 4. Provide test mode isolated from official records.
 5. Support Excel roster import with validation.
 6. Allow configurable internship dates, holidays, and make-up days.
-7. Require authentication and enforce database RLS.
+7. Require authentication for all director functions and enforce database RLS.
 8. Only directors may access full contact information.
 9. Use server-generated timestamps, not client timestamps.
 10. Record attendance changes in an audit log.
@@ -36,6 +36,28 @@ School: Taipei Municipal Minzu Elementary School (configurable).
 14. Never commit passwords, service-role keys, or secrets.
 15. Implement secure server-side operations for sensitive writes.
 16. Use sample records only until real-data access has been reviewed.
+
+## Intern Check-in (No Login)
+Trust-based attendance; ease of use comes first. This replaces all earlier Google OAuth,
+personal account, and sign-in code designs. Do not reintroduce them.
+- No registration, login, password, email, or sign-in code for interns.
+- Select class, then name, from dropdowns. Show only interns of the selected class.
+- The browser may remember the last selected class and name. Treat it as a convenience only,
+  never as a verified identity.
+- Request GPS position and accuracy when the check-in button is pressed.
+- The backend validates internship date, check-in window, and location range, and records server time.
+- Allow one official check-in record per person per day.
+- After check-in, show a success message and the time of that check-in only.
+- Do not offer attendance history or reveal anyone's existing status on the public side.
+
+## Public Data and Anonymous Access
+- Expose only consented names, class, and the minimum identifier needed to check in.
+- Never expose phone, email, location history, or attendance records publicly.
+- Anonymous users must not read, insert, update, or delete table rows directly.
+- Handle anonymous check-in through a restricted backend function with input validation,
+  rate limiting, and duplicate prevention.
+- Do not claim that GPS fully prevents checking in for someone else.
+- Never put administrator passwords or secret keys in public code.
 
 ## Development Rules
 - Build incrementally.

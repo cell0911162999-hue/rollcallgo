@@ -80,7 +80,10 @@ export function DashboardPage() {
           <ul className="class-board">
             {groups.map((g) => (
               <li key={g.className} className={g.needsAction ? 'class-row needs-action' : 'class-row'}>
-                <h3><ClassPlaque name={g.className} /></h3>
+                <div className="class-head">
+                  <h3><ClassPlaque name={g.className} /></h3>
+                  <p>{g.rows.filter((r) => r.status === 'present' || r.status === 'late').length}/{g.rows.length} 到校</p>
+                </div>
                 <ul className="people">
                   {g.visible.map((r) => (
                     <li key={r.intern.id}>
@@ -92,7 +95,7 @@ export function DashboardPage() {
                         {contactedAt(r.intern.id) && ` 已聯繫 ${toTimeString(new Date(contactedAt(r.intern.id)!))}`}
                       </span>
                       <span className="person-action">{(r.status === 'missing' || r.status === 'gps_issue') && contactButton(r)}
-                        <button type="button" className="icon-button" onClick={() => setAdjusting(r)} aria-label={`調整 ${r.intern.name} 的出勤`} title="調整出勤">
+                        <button type="button" className="icon-button" onClick={() => setAdjusting(r)} aria-label={`${r.status === 'missing' || r.status === 'pending' ? '補登' : '調整'} ${r.intern.name} 的出勤`} title="補登或調整出勤">
                           <Pencil size={18} aria-hidden />
                         </button>
                       </span>
@@ -102,6 +105,7 @@ export function DashboardPage() {
               </li>
             ))}
           </ul>
+          <p className="hint">實習生免登入簽到，紀錄與定位都不能證明是本人操作。</p>
         </section>
 
         <aside className="contact-panel" aria-labelledby="contact-heading">

@@ -4,7 +4,9 @@ import { normalizePhone, validateDraft } from '../../domain/roster'
 import type { Intern, InternDraft } from '../../domain/types'
 import { useApp } from '../../state/AppState'
 
-const FIELDS: { key: keyof InternDraft; label: string; type?: string; required?: boolean; placeholder?: string }[] = [
+type TextKey = Exclude<keyof InternDraft, 'publicConsent'>
+
+const FIELDS: { key: TextKey; label: string; type?: string; required?: boolean; placeholder?: string }[] = [
   { key: 'code', label: '實習編號', required: true, placeholder: 'T101-3' },
   { key: 'name', label: '姓名', required: true },
   { key: 'className', label: '實習班級', required: true, placeholder: '101' },
@@ -14,10 +16,11 @@ const FIELDS: { key: keyof InternDraft; label: string; type?: string; required?:
 ]
 
 export function InternDialog({ intern, onClose }: { intern?: Intern; onClose(): void }) {
-  const { repository, run } = useApp()
+  const { api, run } = useApp()
   const [draft, setDraft] = useState<InternDraft>({
     code: intern?.code ?? '', name: intern?.name ?? '', className: intern?.className ?? '',
     university: intern?.university ?? '', phone: intern?.phone ?? '', email: intern?.email ?? '',
+    publicConsent: intern?.publicConsent ?? false,
   })
   const [errors, setErrors] = useState<string[]>([])
 
@@ -25,12 +28,13 @@ export function InternDialog({ intern, onClose }: { intern?: Intern; onClose(): 
     e.preventDefault()
     const clean: InternDraft = {
       code: draft.code.trim().toUpperCase(), name: draft.name.trim(), className: draft.className.trim(),
-      university: draft.university.trim(), phone: normalizePhone(draft.phone), email: draft.email?.trim(),
+      university: draft.university?.trim(), phone: normalizePhone(draft.phone), email: draft.email?.trim(),
+      publicConsent: draft.publicConsent,
     }
     const found = validateDraft(clean)
     setErrors(found)
     if (found.length) return
-    if (await run(() => repository.saveIntern(clean, intern?.id), intern ? `已儲存${clean.name}的資料` : `已新增${clean.name}`)) onClose()
+    if (await run(() => api.saveIntern(clean, intern?.id), intern ? `已儲存${clean.name}的資料` : `已新增${clean.name}`)) onClose()
   }
 
   return (
@@ -50,6 +54,11 @@ export function InternDialog({ intern, onClose }: { intern?: Intern; onClose(): 
               />
             </label>
           ))}
+          <label className="check">
+            <input type="checkbox" checked={draft.publicConsent} onChange={(e) => setDraft({ ...draft, publicConsent: e.target.checked })} />
+            <span>本人同意在簽到頁公開姓名及班級</span>
+          </label>
+          <p className="hint">未同意者不會出現在簽到頁的選單，須由主任補登。</p>
           <p className="hint">原型階段請只輸入虛構資料。</p>
         </div>
         <footer className="dialog-footer">

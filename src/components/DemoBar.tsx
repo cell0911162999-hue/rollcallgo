@@ -15,7 +15,7 @@ export function DemoBar() {
         <FlaskConical size={16} aria-hidden />
         <span>
           <strong>介面原型</strong>
-          <span className="demo-detail">人員與紀錄皆為虛構。身分驗證、GPS 與跨裝置同步尚未啟用。</span>
+          <span className="demo-detail">人員與紀錄皆為虛構。登入、GPS 與跨裝置同步皆為模擬。</span>
         </span>
       </p>
       <div className="demo-clock">

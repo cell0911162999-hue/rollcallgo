@@ -5,9 +5,7 @@
 create schema if not exists private;
 revoke all on schema private from public;
 
-create type public.app_role as enum ('intern', 'director');
 create type public.attendance_status as enum ('present', 'late', 'leave', 'gps_issue');
-create type public.correction_state as enum ('pending', 'approved', 'rejected');
 
 create table public.app_environment (
   singleton boolean primary key default true check (singleton),
@@ -48,6 +46,8 @@ create table public.interns (
   name text not null check (length(trim(name)) between 1 and 30),
   class_name text not null check (class_name ~ '^[1-6][0-9]{2}$'),
   university text not null default '' check (length(university) <= 100),
+  -- 本人同意在免登入的簽到頁公開姓名與班級
+  public_consent boolean not null default false,
   roster_since date not null,
   inactive_since date
 );
@@ -59,12 +59,9 @@ create table public.intern_contacts (
   email text check (email ~ '^[^\s@]+@[^\s@]+\.[^\s@]+$')
 );
 
--- 角色只能由管理者設定，沒有任何開放給使用者的寫入途徑
-create table public.profiles (
-  user_id uuid primary key references auth.users (id) on delete cascade,
-  role public.app_role not null,
-  intern_id uuid unique references public.interns (id) on delete restrict,
-  check ((role = 'intern') = (intern_id is not null))
+-- 人事主任帳號。只能由專案管理者在後台新增，沒有開放任何寫入途徑
+create table public.directors (
+  user_id uuid primary key references auth.users (id) on delete cascade
 );
 
 create table public.attendance_records (
@@ -81,22 +78,6 @@ create table public.attendance_records (
 );
 create index attendance_records_date_idx on public.attendance_records (date);
 
-create table public.correction_requests (
-  id uuid primary key default gen_random_uuid(),
-  intern_id uuid not null references public.interns (id) on delete restrict,
-  date date not null,
-  requested_status public.attendance_status not null check (requested_status <> 'gps_issue'),
-  reason text not null check (length(trim(reason)) between 1 and 200),
-  state public.correction_state not null default 'pending',
-  created_at timestamptz not null default now(),
-  reviewed_by uuid references auth.users (id) on delete set null,
-  reviewed_at timestamptz,
-  review_note text check (length(review_note) <= 200)
-);
--- 同一人同一天只能有一件待審
-create unique index correction_one_pending_idx
-  on public.correction_requests (intern_id, date) where state = 'pending';
-
 create table public.contact_logs (
   id uuid primary key default gen_random_uuid(),
   intern_id uuid not null references public.interns (id) on delete restrict,
@@ -106,7 +87,14 @@ create table public.contact_logs (
 );
 create index contact_logs_date_idx on public.contact_logs (date);
 
--- actor 不設外鍵：帳號刪除後仍須保留是誰做的
+-- 頻率限制計數；key 由後端函式以來源位址等資訊雜湊後傳入，不保存原始 IP
+create table private.rate_limits (
+  key text not null,
+  at timestamptz not null default clock_timestamp()
+);
+create index rate_limits_idx on private.rate_limits (key, at);
+
+-- actor 為 null 代表免登入簽到或後台操作。不設外鍵：帳號刪除後仍須保留是誰做的
 create table public.audit_log (
   id bigint generated always as identity primary key,
   at timestamptz not null default now(),

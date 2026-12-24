@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { MAX_REASON, STATUS_LABEL } from '../domain/attendance'
 
-/** 主任調整與實習生申請共用：選擇狀態並填寫原因 */
+/** 選擇狀態並填寫原因 */
 export function StatusReasonForm<T extends keyof typeof STATUS_LABEL>({ options, legend, submitLabel, hint, onSubmit, onClose }: {
   options: readonly T[]
   legend: string

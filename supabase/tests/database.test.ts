@@ -7,8 +7,6 @@ import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, beforeEach, afterEach, describe, expect, it } from 'vitest'
 
 const DIRECTOR = '00000000-0000-0000-0000-00000000000d'
-const ALICE = '00000000-0000-0000-0000-0000000000a1'
-const BOB = '00000000-0000-0000-0000-0000000000b1'
 const STRANGER = '00000000-0000-0000-0000-0000000000c1'
 const A = '10000000-0000-0000-0000-00000000000a'
 const B = '10000000-0000-0000-0000-00000000000b'
@@ -24,7 +22,7 @@ beforeAll(async () => {
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-    grant usage on schema auth, public to anon, authenticated;
+    grant usage on schema auth, public to anon, authenticated, service_role;
     grant execute on function auth.uid() to anon, authenticated;
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant all on functions to anon, authenticated;
@@ -33,11 +31,11 @@ beforeAll(async () => {
   for (const file of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(file, dir), 'utf8'))
   // 涵蓋執行當日，讓使用 now() 的函式可測；全部日期視為實習日
   await db.exec(`
-    insert into auth.users values ('${DIRECTOR}'), ('${ALICE}'), ('${BOB}'), ('${STRANGER}');
-    insert into public.interns (id, code, name, class_name, roster_since) values
-      ('${A}', 'T1', '測試甲', '101', '2020-01-01'), ('${B}', 'T2', '測試乙', '102', '2020-01-01');
+    insert into auth.users values ('${DIRECTOR}'), ('${STRANGER}');
+    insert into public.interns (id, code, name, class_name, roster_since, public_consent) values
+      ('${A}', 'T1', '測試甲', '101', '2020-01-01', true), ('${B}', 'T2', '測試乙', '102', '2020-01-01', false);
     insert into public.intern_contacts values ('${A}', '0900000001', 'a@example.com'), ('${B}', '0900000002', 'b@example.com');
-    insert into public.profiles values ('${DIRECTOR}', 'director', null), ('${ALICE}', 'intern', '${A}'), ('${BOB}', 'intern', '${B}');
+    insert into public.directors values ('${DIRECTOR}');
   `)
 }, 30_000)
 
@@ -49,6 +47,8 @@ async function as(user: string | null) {
   await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [user ?? ''])
   await db.exec(`set local role ${user ? 'authenticated' : 'anon'}`)
 }
+/** Edge Function 使用的角色 */
+const edge = async () => { await db.exec('reset role; set local role service_role') }
 const admin = () => db.exec('reset role')
 const rows = async (sql: string, params: unknown[] = []) => (await db.query<Record<string, unknown>>(sql, params)).rows
 
@@ -59,7 +59,8 @@ async function fails(sql: string, pattern: RegExp, params: unknown[] = []) {
   await db.exec('rollback to savepoint s')
 }
 
-const TABLES = ['app_environment', 'settings', 'interns', 'intern_contacts', 'profiles', 'attendance_records', 'correction_requests', 'contact_logs', 'audit_log']
+const TABLES = ['app_environment', 'settings', 'interns', 'intern_contacts', 'directors', 'attendance_records', 'contact_logs', 'audit_log']
+const PUBLIC_CALLS = [`public.consume_rate_limit('k', 1, 1)`, 'public.public_info()', 'public.public_classes()', `public.public_interns('101')`, `public.public_check_in('${A}', 25.05, 121.55, 10)`]
 const at = (time: string, date = '2027-03-24') => `${date}T${time}+08:00`
 const checkInAt = (time: string, lat: number | null = 25.05, acc: number | null = 10, date?: string) =>
   rows('select * from private.check_in_at($1, $2, 121.55, $3, $4)', [A, lat, acc, at(time, date)])
@@ -81,19 +82,17 @@ describe('RLS', () => {
   it('未登入者讀不到任何表，也不能呼叫函式', async () => {
     await as(null)
     for (const t of TABLES) await fails(`select * from public.${t}`, /permission denied/)
-    await fails('select public.check_in()', /permission denied/)
-    await fails('select public.server_now()', /permission denied/)
+    for (const f of [...PUBLIC_CALLS, 'public.server_now()']) await fails(`select ${f}`, /permission denied/)
   })
-  it('已登入但沒有角色者看不到任何資料', async () => {
+  it('已登入但不是主任者看不到資料，也不能呼叫主任函式', async () => {
     await as(STRANGER)
     for (const t of TABLES) expect(await rows(`select * from public.${t}`), t).toEqual([])
-    await fails('select public.check_in()', /只有實習生/)
-  })
-  it('實習生只看得到自己，且讀不到聯絡資料、聯繫紀錄與稽核', async () => {
-    await as(ALICE)
-    expect((await rows('select id from public.interns')).map((r) => r.id)).toEqual([A])
-    expect(await rows('select * from public.profiles')).toHaveLength(1)
-    for (const t of ['intern_contacts', 'contact_logs', 'audit_log']) expect(await rows(`select * from public.${t}`), t).toEqual([])
+    await fails(`select public.set_attendance($1, '2027-03-24', 'present', 'x')`, /只有人事主任/, [A])
+    await fails(`select public.save_intern('{}')`, /只有人事主任/)
+    await fails(`select public.import_interns('[]')`, /只有人事主任/)
+    await fails(`select public.set_intern_active($1, false)`, /只有人事主任/, [A])
+    await fails(`select public.log_contact($1)`, /只有人事主任/, [A])
+    await fails(`select public.save_settings('x','2027-01-01','2027-01-02','{}','{}','07:00','08:00','09:00',0,0,50,50)`, /只有人事主任/)
   })
   it('主任可讀全部', async () => {
     await as(DIRECTOR)
@@ -101,26 +100,16 @@ describe('RLS', () => {
     expect(await rows('select * from public.intern_contacts')).toHaveLength(2)
     expect((await rows('select * from public.audit_log')).length).toBeGreaterThan(0)
   })
-  it.each([['實習生', ALICE], ['主任', DIRECTOR]])('%s不能直接寫入任何表', async (_, user) => {
-    await as(user)
+  it('主任不能直接寫表、呼叫內部函式或繞過 Edge Function 簽到', async () => {
+    await as(DIRECTOR)
     for (const t of TABLES) {
       await fails(`insert into public.${t} default values`, /permission denied/)
       await fails(`delete from public.${t}`, /permission denied/)
     }
-    await fails(`update public.profiles set role = 'director'`, /permission denied/)
     await fails(`update public.attendance_records set status = 'present'`, /permission denied/)
-  })
-  it('實習生不能呼叫主任函式，也不能自訂簽到時間', async () => {
-    await as(ALICE)
-    await fails(`select public.set_attendance($1, '2027-03-24', 'present', 'x')`, /只有人事主任/, [A])
-    await fails(`select public.review_correction($1, true)`, /只有人事主任/, [A])
-    await fails(`select public.save_intern('{}')`, /只有人事主任/)
-    await fails(`select public.import_interns('[]')`, /只有人事主任/)
-    await fails(`select public.set_intern_active($1, false)`, /只有人事主任/, [A])
-    await fails(`select public.log_contact($1)`, /只有人事主任/, [A])
-    await fails(`select public.save_settings('x','2027-01-01','2027-01-02','{}','{}','07:00','08:00','09:00',0,0,50,50)`, /只有人事主任/)
+    await fails(`insert into public.directors values ('${STRANGER}')`, /permission denied/)
+    for (const f of PUBLIC_CALLS) await fails(`select ${f}`, /permission denied/)
     await fails(`select private.check_in_at($1, 25.05, 121.55, 10, now())`, /permission denied/, [A])
-    await fails(`select private.apply_status($1, '2027-03-24', 'present', 'x')`, /permission denied/, [A])
   })
 })
 
@@ -152,16 +141,44 @@ describe('簽到', () => {
     await checkInAt('07:30')
     await fails('select private.check_in_at($1, 25.05, 121.55, 10, $2)', /已有出勤紀錄/, [A, at('07:31')])
   })
-  it('公開函式使用伺服器時間，且只能替自己簽到', async () => {
+})
+
+describe('免登入端', () => {
+  it('只回傳同意公開者的識別碼與姓名', async () => {
+    await edge()
+    expect(await rows('select * from public.public_classes() as c')).toEqual([{ c: '101' }])
+    expect(await rows(`select * from public.public_interns('101')`)).toEqual([{ id: A, label: '測試甲' }])
+    expect(await rows(`select * from public.public_interns('102')`)).toEqual([])
+    const [{ info }] = (await rows('select public.public_info() as info')) as [{ info: object }]
+    expect(Object.keys(info).sort()).toEqual(['closes_at', 'is_internship_day', 'on_time_until', 'opens_at', 'school_name', 'server_now'])
+  })
+  it('同班同名時附上編號', async () => {
+    await admin()
+    await db.exec(`insert into public.interns (code, name, class_name, roster_since, public_consent) values ('T5', '測試甲', '101', '2020-01-01', true)`)
+    await edge()
+    expect((await rows(`select label from public.public_interns('101')`)).map((r) => r.label).sort()).toEqual(['測試甲（T1）', '測試甲（T5）'])
+  })
+  it('使用伺服器時間，只回傳本次結果，且不可重複', async () => {
     await openToday()
     await db.exec(`update public.settings set opens_at = '00:00', on_time_until = '23:59:59', closes_at = '23:59:59.999'`)
-    await as(ALICE)
-    const [r] = await rows('select r.intern_id, r.check_in_at = now() as server_time from public.check_in(25.05, 121.55, 10) r')
-    expect(r).toEqual({ intern_id: A, server_time: true })
+    await edge()
+    const [{ r, now }] = (await rows('select public.public_check_in($1, 25.05, 121.55, 10) as r, to_jsonb(now()) as now', [A])) as [{ r: object; now: string }]
+    expect(r).toEqual({ status: 'present', checked_in_at: now })
+    await fails('select public.public_check_in($1, 25.05, 121.55, 10)', /已有出勤紀錄/, [A])
+    await fails('select public.public_check_in($1, 25.05, 121.55, 10)', /找不到/, [B])
+  })
+  it('頻率限制達上限後拒絕，不同來源互不影響', async () => {
+    await edge()
+    const hit = async (key: string) => (await rows('select public.consume_rate_limit($1, 2, 60) as ok', [key]))[0]!.ok
+    expect([await hit('a'), await hit('a'), await hit('a'), await hit('b')]).toEqual([true, true, false, true])
+    await admin()
+    await db.exec(`update private.rate_limits set at = at - interval '61 seconds'`)
+    await edge()
+    expect(await hit('a')).toBe(true)
   })
 })
 
-describe('主任處理與更正申請', () => {
+describe('主任補登與調整', () => {
   it('調整狀態須填原因，保留原簽到時間並寫入稽核', async () => {
     const d = await openToday()
     await rows(`insert into public.attendance_records (intern_id, date, status, check_in_at, distance_m) values ($1, $2, 'gps_issue', now(), 900)`, [A, d])
@@ -190,20 +207,6 @@ describe('主任處理與更正申請', () => {
     await fails(`select public.set_attendance($1, $2, 'present', 'x')`, /只能登記請假/, [A, d])
     await rows(`select public.set_attendance($1, $2, 'leave', '事假')`, [A, d])
   })
-  it('申請、審核與重複申請', async () => {
-    const d = await openToday()
-    await as(ALICE)
-    const [{ id }] = (await rows(`select public.submit_correction($1, 'present', '忘記簽到') as id`, [d])) as [{ id: string }]
-    await fails(`select public.submit_correction($1, 'late', '再送一次')`, /待審核/, [d])
-    await fails(`select public.submit_correction('2099-01-01', 'present', 'x')`, /未來/)
-    await as(BOB)
-    expect(await rows('select * from public.correction_requests')).toEqual([])
-    await as(DIRECTOR)
-    await fails('select public.review_correction($1, false)', /退回時請填寫原因/, [id])
-    await rows('select public.review_correction($1, true)', [id])
-    await fails('select public.review_correction($1, true)', /已經審核過/, [id])
-    expect((await rows('select intern_id, status, note from public.attendance_records'))[0]).toEqual({ intern_id: A, status: 'present', note: '更正申請：忘記簽到' })
-  })
 })
 
 describe('名冊、設定與稽核', () => {
@@ -223,6 +226,14 @@ describe('名冊、設定與稽核', () => {
     const text = JSON.stringify(await rows('select * from public.audit_log'))
     expect(text).toContain('intern_contacts')
     expect(text).not.toMatch(/0911222333|new@example|0900000001|a@example/)
+  })
+  it('更新時未提供的欄位保留原值；新增者預設不公開', async () => {
+    await as(DIRECTOR)
+    await rows('select public.import_interns($1)', [JSON.stringify([
+      { code: 'T1', name: '測試甲', class_name: '201' }, { code: 'T8', name: '新人', class_name: '101' },
+    ])])
+    expect(await rows(`select i.class_name, i.public_consent, c.email from public.interns i join public.intern_contacts c on c.intern_id = i.id where code in ('T1', 'T8') order by code`))
+      .toEqual([{ class_name: '201', public_consent: true, email: 'a@example.com' }, { class_name: '101', public_consent: false, email: null }])
   })
   it('稽核不可竄改，管理者也一樣', async () => {
     await admin()

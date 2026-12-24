@@ -9,7 +9,7 @@ import { useApp, useData } from '../../state/AppState'
 const ACTION_LABEL: Record<ImportAction, string> = { create: '新增', update: '更新', error: '有誤' }
 
 export function ImportDialog({ onClose }: { onClose(): void }) {
-  const { repository, run } = useApp()
+  const { api, run } = useApp()
   const { interns } = useData()
   const [preview, setPreview] = useState<{ source: string; rows: ImportRow[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -40,6 +40,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
     <Dialog title="匯入 Excel 名冊" onClose={onClose} wide>
       <div className="dialog-body">
         <p>檔案只在這個瀏覽器分頁中讀取，不會上傳。原型階段請勿選擇含真實個資的名冊。</p>
+        <p className="hint">必要欄位為實習編號、姓名及實習班級。「同意公開」填「是」的人才會出現在簽到頁。</p>
         <div className="import-actions">
           <label className={busy ? 'button primary file-button disabled' : 'button primary file-button'}>
             <FileSpreadsheet size={18} aria-hidden />{busy ? '讀取中' : preview ? '改選其他檔案' : '選擇 .xlsx 檔'}
@@ -63,7 +64,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
             </p>
             <div className="table-wrap" tabIndex={0} role="region" aria-label="匯入預覽">
               <table className="data-table">
-                <thead><tr><th>列</th><th>處理</th><th>實習編號</th><th>姓名</th><th>班級</th><th>手機</th><th>Email</th></tr></thead>
+                <thead><tr><th>列</th><th>處理</th><th>實習編號</th><th>姓名</th><th>班級</th><th>手機</th><th>Email</th><th>同意公開</th></tr></thead>
                 <tbody>
                   {preview.rows.map((r) => (
                     <tr key={r.line} className={r.action === 'error' ? 'row-error' : undefined}>
@@ -73,7 +74,8 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
                         {r.errors.length > 0 && <div className="cell-error">{r.errors.join('；')}</div>}
                       </td>
                       <td>{r.draft.code}</td><td>{r.draft.name}</td><td>{r.draft.className}</td>
-                      <td>{formatPhone(r.draft.phone)}</td><td>{r.draft.email}</td>
+                      <td>{formatPhone(r.draft.phone)}</td><td>{r.draft.email || '未提供'}</td>
+                      <td>{r.draft.publicConsent === undefined ? '未填' : r.draft.publicConsent ? '是' : '否'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -88,7 +90,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
         <button
           type="button" className="button primary" disabled={!valid.length}
           onClick={async () => {
-            if (await run(() => repository.importInterns(valid.map((r) => r.draft)), `已匯入 ${valid.length} 筆（測試資料）`)) onClose()
+            if (await run(() => api.importInterns(valid.map((r) => r.draft)), `已匯入 ${valid.length} 筆（測試資料）`)) onClose()
           }}
         >
           匯入{valid.length ? ` ${valid.length} 筆` : ''}

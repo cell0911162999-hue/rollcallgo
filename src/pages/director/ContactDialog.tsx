@@ -7,7 +7,7 @@ import { formatShortDate, toTimeString } from '../../domain/time'
 import { useApp, useData } from '../../state/AppState'
 
 export function ContactDialog({ row, onClose }: { row: AttendanceRow; onClose(): void }) {
-  const { repository, run, notify } = useApp()
+  const { api, run, notify } = useApp()
   const { settings, contactLogs } = useData()
   const { intern } = row
   const [message, setMessage] = useState(
@@ -66,7 +66,7 @@ export function ContactDialog({ row, onClose }: { row: AttendanceRow; onClose():
         <button type="button" className="button" onClick={onClose}>關閉</button>
         <button
           type="button" className="button primary"
-          onClick={async () => { if (await run(() => repository.logContact(intern.id), `已標記聯繫${intern.name}`)) onClose() }}
+          onClick={async () => { if (await run(() => api.logContact(intern.id), `已標記聯繫${intern.name}`)) onClose() }}
         >
           <Check size={18} aria-hidden />標記為已聯繫
         </button>

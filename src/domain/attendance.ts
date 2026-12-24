@@ -1,6 +1,6 @@
 import { dateRange, taipeiDate, toDateString, weekday } from './time'
 import type {
-  AdjustedStatus, AttendanceRecord, AttendanceStatus, DateString, GpsResult, Intern, RecordedStatus, Settings, Snapshot,
+  AdjustedStatus, AttendanceRecord, AttendanceStatus, DateString, DeviceLocation, GpsReading, Intern, RecordedStatus, Settings, Snapshot,
 } from './types'
 
 export const STATUS_LABEL: Record<AttendanceStatus, string> = {
@@ -55,17 +55,28 @@ export function windowState(now: Date, s: Settings): WindowState {
   return 'closed'
 }
 
-/** GPS 只能作為輔助參考，通過不代表本人確實在場 */
-export function evaluateGps(result: GpsResult, s: Settings): { ok: boolean; reason: string } {
-  if (result.kind === 'denied') return { ok: false, reason: '未取得定位權限，無法判斷位置' }
-  const { distanceM, accuracyM } = result.reading
-  if (accuracyM > s.maxAccuracyM) {
-    return { ok: false, reason: `精確度 ±${accuracyM} 公尺，超過上限 ${s.maxAccuracyM} 公尺` }
+export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const rad = (d: number) => (d * Math.PI) / 180
+  const h =
+    Math.sin(rad(lat2 - lat1) / 2) ** 2 +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2
+  return Math.round(2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h))))
+}
+
+/** GPS 只能作為輔助參考：位置可以偽造，通過也不代表本人在場 */
+export function evaluateLocation(location: DeviceLocation, s: Settings): { ok: boolean; reason: string; gps?: GpsReading } {
+  if (!location) return { ok: false, reason: '未取得定位，無法判斷位置' }
+  const gps = {
+    distanceM: distanceM(s.latitude, s.longitude, location.latitude, location.longitude),
+    accuracyM: Math.ceil(location.accuracyM),
   }
-  if (distanceM > s.radiusM) {
-    return { ok: false, reason: `距離學校 ${distanceM} 公尺，超過範圍 ${s.radiusM} 公尺` }
+  if (gps.accuracyM > s.maxAccuracyM) {
+    return { ok: false, gps, reason: `精確度 ±${gps.accuracyM} 公尺，超過上限 ${s.maxAccuracyM} 公尺` }
   }
-  return { ok: true, reason: `在學校 ${s.radiusM} 公尺範圍內` }
+  if (gps.distanceM > s.radiusM) {
+    return { ok: false, gps, reason: `距離學校 ${gps.distanceM} 公尺，超過範圍 ${s.radiusM} 公尺` }
+  }
+  return { ok: true, gps, reason: `在學校 ${s.radiusM} 公尺範圍內` }
 }
 
 export function checkInStatus(state: WindowState, gpsOk: boolean): RecordedStatus {
@@ -104,7 +115,7 @@ export function buildRows(
 export const countStatus = (rows: AttendanceRow[], status: AttendanceStatus) =>
   rows.filter((r) => r.status === status).length
 
-/** 依班級分組；未簽到人數多的班級最前，其次定位異常、遲到，最後依班級名稱 */
+/** 依班級分組；尚未到齊的班級最前（未簽到、待簽到），其次定位異常、遲到，最後依班級名稱 */
 export function groupByClass(rows: AttendanceRow[]): ClassGroup[] {
   const map = new Map<string, AttendanceRow[]>()
   for (const row of rows) {
@@ -123,7 +134,7 @@ export function groupByClass(rows: AttendanceRow[]): ClassGroup[] {
       needsAction: list.some((r) => r.status === 'missing' || r.status === 'gps_issue'),
     }))
     .sort((a, b) => {
-      for (const status of ['missing', 'gps_issue', 'late'] as const) {
+      for (const status of ['missing', 'pending', 'gps_issue', 'late'] as const) {
         const diff = countStatus(b.rows, status) - countStatus(a.rows, status)
         if (diff) return diff
       }

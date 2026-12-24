@@ -34,5 +34,5 @@ export async function downloadSheet(fileName: string, sheet: string, rows: Cell[
 export const downloadRosterTemplate = () =>
   downloadSheet('實習生名冊範本.xlsx', '名冊', [
     [...ROSTER_HEADERS],
-    ['T101-9', '範例姓名', '101', '範例大學', '0900000109', 'example@example.com'],
+    ['T101-9', '範例姓名', '101', '範例大學', '0900000109', '', '是'],
   ])

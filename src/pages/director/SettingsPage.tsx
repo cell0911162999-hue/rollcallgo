@@ -38,7 +38,7 @@ function DateList({ label, help, dates, onChange }: {
 }
 
 export function SettingsPage() {
-  const { repository, run } = useApp()
+  const { api, run } = useApp()
   const { settings } = useData()
   const [form, setForm] = useState<Settings>(settings)
   const set = (patch: Partial<Settings>) => setForm((f) => ({ ...f, ...patch }))
@@ -64,7 +64,7 @@ export function SettingsPage() {
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (!errors.length) void run(() => repository.saveSettings(form), '已儲存設定（僅本次測試有效）')
+    if (!errors.length) void run(() => api.saveSettings(form), '已儲存設定（僅本次測試有效）')
   }
 
   return (

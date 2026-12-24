@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockSnapshot, DEMO_DATE } from '../data/mock'
-import { buildRows, checkInStatus, evaluateGps, groupByClass, isInternshipDay, validateSettings, windowState } from './attendance'
+import { buildRows, checkInStatus, distanceM, evaluateLocation, groupByClass, isInternshipDay, validateSettings, windowState } from './attendance'
 import { taipeiDate, toDateString } from './time'
 
 const data = createMockSnapshot()
@@ -29,12 +29,12 @@ describe('簽到判定', () => {
   ])('%s 為 %s', (time, state) => expect(windowState(at(time), s)).toBe(state))
 
   it('定位超出範圍、精確度不足或拒絕授權皆為異常', () => {
-    const read = (distanceM: number, accuracyM: number) =>
-      evaluateGps({ kind: 'reading', reading: { distanceM, accuracyM } }, s).ok
-    expect(read(150, 100)).toBe(true)
-    expect(read(151, 10)).toBe(false)
-    expect(read(10, 101)).toBe(false)
-    expect(evaluateGps({ kind: 'denied' }, s).ok).toBe(false)
+    const read = (latitude: number, accuracyM: number) => evaluateLocation({ latitude, longitude: 121.55, accuracyM }, s).ok
+    expect(distanceM(25.05, 121.55, 25.06, 121.55)).toBe(1112)
+    expect(read(25.0513, 100)).toBe(true) // 約 145 公尺
+    expect(read(25.0514, 10)).toBe(false) // 約 156 公尺
+    expect(read(25.05, 100.1)).toBe(false)
+    expect(evaluateLocation(null, s).ok).toBe(false)
     expect(checkInStatus('late', false)).toBe('gps_issue')
     expect(checkInStatus('late', true)).toBe('late')
   })
@@ -49,6 +49,11 @@ describe('出勤總覽', () => {
   it('準時截止前不列為未簽到，也不顯示未來的簽到', () => {
     const rows = buildRows(data, DEMO_DATE, DEMO_DATE, at('07:30'))
     expect(rows.filter((r) => r.status === 'pending')).toHaveLength(7)
+  })
+  it('截止前，尚未到齊的班級排在已到齊的班級前面', () => {
+    const rows = buildRows(data, DEMO_DATE, DEMO_DATE, at('07:45'))
+    const order = groupByClass(rows).map((g) => g.rows.some((r) => r.status === 'pending'))
+    expect(order).toEqual([...order].sort((a, b) => Number(b) - Number(a)))
   })
   it('不產生未來日期', () => {
     expect(buildRows(data, DEMO_DATE, '2027-04-02', at('08:20'))).toHaveLength(8)
