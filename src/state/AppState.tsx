@@ -14,8 +14,7 @@ export interface LiveState {
 interface AppState {
   server: Server
   signedIn: boolean
-  /** 登入並載入資料。open 由登入頁提供：啟用裝置或輸入 6 碼 */
-  signIn(open: () => Promise<string>): Promise<void>
+  signIn(password: string): Promise<void>
   signOut(): void
   mode: AppMode
   setMode(mode: AppMode): void
@@ -125,8 +124,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return {
       server, signedIn: token !== null && data !== null, mode, setMode, data, api, notify,
       live: { connected, updatedAt, reconnect },
-      async signIn(open) {
-        const next = await open()
+      async signIn(password) {
+        const next = await server.signIn(password)
         await refresh(next)
         setMode('test')
         setToken(next)

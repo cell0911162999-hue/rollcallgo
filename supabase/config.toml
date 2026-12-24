@@ -12,7 +12,7 @@ sql_paths = ["./seed.sql"]
 site_url = "http://localhost:5173"
 # 只有主任需要帳號，由管理者建立，不開放註冊
 enable_signup = false
-minimum_password_length = 12
+minimum_password_length = 8
 
 [auth.email]
 # 這一項是 Email 登入方式的總開關，關閉後主任也無法登入。註冊已由上面的設定關閉

@@ -25,8 +25,7 @@ beforeAll(async () => {
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-    create table auth.sessions (id uuid primary key, user_id uuid references auth.users (id) on delete cascade);
-    alter table auth.users add column email text;
+    create table auth.sessions (id uuid primary key, user_id uuid);
     create function auth.jwt() returns jsonb language sql stable as
       $$ select jsonb_build_object('session_id', auth.uid()) $$;
     grant usage on schema auth, public to anon, authenticated, service_role;
@@ -38,13 +37,13 @@ beforeAll(async () => {
   for (const file of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(file, dir), 'utf8'))
   // 涵蓋執行當日，讓使用 now() 的函式可測；全部日期視為實習日
   await db.exec(`
-    insert into auth.users (id, email) values ('${DIRECTOR}', 'd@directors.invalid'), ('${STRANGER}', 's@directors.invalid');
+    insert into auth.users values ('${DIRECTOR}'), ('${STRANGER}');
     -- 測試中以使用者識別碼兼作登入狀態的識別碼
     insert into auth.sessions select id, id from auth.users;
     insert into public.interns (id, name, class_name, active_from, inactive_since) values
       ('${A}', '測試甲', '101', '2020-01-01', null), ('${B}', '測試乙', '102', '2020-01-01', null);
     update public.settings set roster_public = true;
-    update public.directors set user_id = '${DIRECTOR}' where title = '主任一';
+    insert into public.directors values ('${DIRECTOR}');
   `)
 }, 30_000)
 
@@ -90,7 +89,7 @@ describe('後端角色的權限', () => {
     const allowed = await rows(`select p.proname from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
       and has_function_privilege('service_role', p.oid, 'execute') order by 1`)
     expect(allowed.map((r) => r.proname)).toEqual([
-      'consume_rate_limit', 'public_activate', 'public_check_in', 'public_classes', 'public_director_sign_in', 'public_info', 'public_interns', 'public_message', 'public_mood'])
+      'consume_rate_limit', 'public_check_in', 'public_classes', 'public_info', 'public_interns', 'public_message', 'public_mood'])
     expect(await rows(`select 1 from pg_class c where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace
       and has_table_privilege('service_role', c.oid, 'select, insert, update, delete')`)).toEqual([])
   })
@@ -114,13 +113,19 @@ describe('RLS', () => {
       `set_attendance('${A}', '2027-03-24', 'present', '其他行政原因')`, `save_intern('101', '新人')`, `import_interns('[]')`,
       `set_intern_active('${A}', false)`, 'close_day(true)', `save_settings('x','2027-01-01','2027-01-02','{}','{}')`,
       'set_roster_public(true)', 'day_pulse()', `remove_message('${A}')`, 'set_archived(true)', `delete_internship_data(true, '確認刪除')`,
-      'list_directors()', `issue_activation('${A}')`, `rename_director('${A}', 'x')`, `revoke_devices('${A}')`,
     ]) await fails(`select public.${f}`, /只有人事主任/)
   })
   it('主任可讀全部', async () => {
     await as(DIRECTOR)
     expect(await rows('select * from public.interns')).toHaveLength(2)
     expect((await rows('select * from public.audit_log')).length).toBeGreaterThan(0)
+  })
+  it('登入狀態被撤銷後，未過期的權杖也立即失效', async () => {
+    await admin()
+    await db.exec('delete from auth.sessions')
+    await as(DIRECTOR)
+    expect(await rows('select * from public.interns')).toEqual([])
+    await fails('select public.day_pulse()', /只有人事主任/)
   })
   it('主任不能直接寫表、呼叫內部函式或繞過 Edge Function 簽到', async () => {
     await as(DIRECTOR)
@@ -129,7 +134,7 @@ describe('RLS', () => {
       await fails(`delete from public.${t}`, /permission denied/)
     }
     await fails(`update public.attendance_records set status = 'present'`, /permission denied/)
-    await fails(`insert into public.directors (title) values ('x')`, /permission denied/)
+    await fails(`insert into public.directors values ('${STRANGER}')`, /permission denied/)
     for (const f of PUBLIC_CALLS) await fails(`select ${f}`, /permission denied/)
     await fails(CHECK_IN, /permission denied/, params('07:30'))
   })
@@ -364,86 +369,5 @@ describe('心情與留言', () => {
     await rows(`select public.delete_internship_data(true, '確認刪除')`)
     await admin()
     for (const t of ['day_moods', 'day_messages', 'day_participation']) expect(await rows(`select * from private.${t}`), t).toEqual([])
-  })
-})
-
-describe('主任裝置與 6 碼', () => {
-  const TOKEN = 't'.repeat(43)
-  const OTHER = 'o'.repeat(43)
-  const PIN = '482913'
-  const issue = async (title: string) => {
-    await admin()
-    return String((await rows('select private.issue_activation(id) as c from public.directors where title = $1', [title]))[0]!.c)
-  }
-  const activate = async (code: string, token = TOKEN, pin = PIN, user: string | null = null) => {
-    await edge()
-    return (await rows('select public.public_activate($1, $2, $3, $4) as r', [code, token, pin, user]))[0]!.r
-  }
-  const signIn = async (pin: string, token = TOKEN) => {
-    await edge()
-    return (await rows('select public.public_director_sign_in($1, $2) as r', [token, pin]))[0]!.r
-  }
-
-  it('啟用碼只能用一次；同一裝置重送可取得原結果', async () => {
-    const code = await issue('主任一')
-    expect(code).toMatch(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/)
-    const ok = { email: 'd@directors.invalid' }
-    expect(await activate(code.toLowerCase().replace('-', ' '))).toEqual(ok)
-    expect(await activate(code)).toEqual(ok)
-    await fails('select public.public_activate($1, $2, $3)', /啟用碼不正確/, [code, OTHER, PIN])
-    expect(await signIn(PIN)).toEqual(ok)
-    expect(await signIn(PIN, OTHER), '只有 6 碼、沒有綁定的裝置不能登入').toEqual({ revoked: true })
-  })
-  it('過期、重新產生後的舊啟用碼與過於簡單的 6 碼不接受', async () => {
-    const old = await issue('主任一')
-    const code = await issue('主任一')
-    await edge()
-    const call = 'select public.public_activate($1, $2, $3)'
-    await fails(call, /啟用碼不正確/, [old, TOKEN, PIN])
-    for (const pin of ['12345', '1234567', '111111', '123456', '654321', '567890', 'abcdef']) await fails(call, /請設定 6 位數字/, [code, TOKEN, pin])
-    await admin()
-    await db.exec(`update private.director_activations set expires_at = now()`)
-    await edge()
-    await fails(call, /啟用碼不正確/, [code, TOKEN, PIN])
-  })
-  it('第一次啟用時才連結帳號', async () => {
-    const code = await issue('主任二')
-    expect(await activate(code)).toEqual({ needs_user: true })
-    expect(await activate(code, TOKEN, PIN, STRANGER)).toEqual({ email: 's@directors.invalid' })
-    await as(STRANGER)
-    expect(await rows('select * from public.interns')).toHaveLength(2)
-  })
-  it('連續輸錯 5 次停用該裝置，中途成功則重新計算', async () => {
-    await activate(await issue('主任一'))
-    for (const n of [4, 3, 2, 1]) expect(await signIn('000001')).toEqual({ remaining: n })
-    expect(await signIn(PIN)).toHaveProperty('email')
-    for (const n of [4, 3, 2, 1]) expect(await signIn('000001')).toEqual({ remaining: n })
-    expect(await signIn('000001')).toEqual({ revoked: true })
-    expect(await signIn(PIN)).toEqual({ revoked: true })
-  })
-  it('停用裝置後，已登入的狀態立即失效，其他主任不受影響', async () => {
-    await activate(await issue('主任二'), TOKEN, PIN, STRANGER)
-    await as(DIRECTOR)
-    const list = (await rows('select public.list_directors() as r'))[0]!.r as { id: string; title: string; devices: number; self: boolean }[]
-    expect(list.map((d) => [d.title, d.devices, d.self]).sort()).toEqual([['主任一', 0, true], ['主任三', 0, false], ['主任二', 1, false]])
-    await rows('select public.revoke_devices($1)', [list.find((d) => d.title === '主任二')!.id])
-    expect(await rows('select * from public.interns')).toHaveLength(2)
-    await as(STRANGER)
-    expect(await rows('select * from public.interns')).toEqual([])
-    expect(await signIn(PIN)).toEqual({ revoked: true })
-  })
-  it('稽核與資料庫不含啟用碼、6 碼、憑證或職稱', async () => {
-    const code = await issue('主任一')
-    await activate(code)
-    await as(DIRECTOR)
-    await rows(`select public.rename_director(id, '教務主任') from public.directors where title = '主任一'`)
-    await fails(`select public.rename_director(id, '主任三') from public.directors where title = '主任二'`, /相同的職稱/)
-    const log = JSON.stringify(await rows('select * from public.audit_log'))
-    await admin()
-    const stored = JSON.stringify([await rows('select * from private.director_devices'), await rows('select * from private.director_activations')])
-    for (const secret of [code, code.replace('-', ''), PIN, TOKEN, '教務主任']) {
-      expect(log).not.toContain(secret)
-      expect(stored).not.toContain(secret)
-    }
   })
 })

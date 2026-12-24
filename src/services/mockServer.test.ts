@@ -16,8 +16,7 @@ beforeEach(async () => {
   now = taipeiDate(DEMO_DATE, '07:10')
   clock = 0
   server = createMockServer(() => now, () => clock)
-  const { code, pin } = server.demo.issueActivation()
-  api = server.director(await server.activate(code, pin))
+  api = server.director(await server.signIn(server.demo.issuePassword()))
 })
 
 it('公開端只提供班級、姓名與識別碼', async () => {
@@ -66,33 +65,30 @@ it('簽到請求過於頻繁時暫停', async () => {
   await checkIn(missingId)
 })
 it('主任端須登入，登出後權杖立即失效', async () => {
-  await expect(server.director('').load()).rejects.toThrow('重新輸入')
-  const { code, pin } = server.demo.issueActivation()
-  const token = await server.activate(code, pin)
-  await expect(server.activate(code, pin)).rejects.toThrow('啟用碼不正確')
+  await expect(server.director('').load()).rejects.toThrow('重新登入')
+  const password = server.demo.issuePassword()
+  await expect(api.load()).rejects.toThrow('重新登入')
+  const token = await server.signIn(password)
   await server.director(token).load()
   await server.signOut(token)
-  await expect(server.director(token).load()).rejects.toThrow('重新輸入')
-  await server.director(await server.signIn(pin)).load()
+  await expect(server.director(token).load()).rejects.toThrow('重新登入')
 })
-it('6 碼連續輸錯 5 次停用這支手機', async () => {
-  const { code, pin } = server.demo.issueActivation()
-  await server.activate(code, pin)
-  for (const left of [4, 3, 2, 1]) await expect(server.signIn('x')).rejects.toThrow(`還可以試 ${left} 次`)
-  await expect(server.signIn('x')).rejects.toThrow('重新啟用')
-  expect(server.isActivated()).toBe(false)
-  await expect(server.signIn(pin)).rejects.toThrow('重新啟用')
+it('更改共用密碼後，舊密碼與其他裝置的登入失效', async () => {
+  const old = server.demo.issuePassword()
+  const [mine, other] = [await server.signIn(old), await server.signIn(old)]
+  await expect(server.director(mine).changePassword('12345678')).rejects.toThrow('太好猜')
+  await server.director(mine).changePassword('minzu-2027-go')
+  await server.director(mine).load()
+  await expect(server.director(other).load()).rejects.toThrow('重新登入')
+  await expect(server.signIn(old)).rejects.toThrow('不正確')
+  await server.signIn('minzu-2027-go')
 })
-it('主任可互相產生啟用碼、改職稱與停用手機', async () => {
-  const [me, other] = (await api.load()).directors
-  expect(me).toMatchObject({ self: true, devices: 1 })
-  await api.renameDirector(other!.id, '教務主任')
-  await expect(api.renameDirector(me!.id, '教務主任')).rejects.toThrow('相同的職稱')
-  const token = await server.activate(await api.issueActivation(other!.id), '482913')
-  expect((await server.director(token).load()).directors.filter((d) => d.self)).toMatchObject([{ title: '教務主任', devices: 1 }])
-  await api.revokeDevices(other!.id)
-  await expect(server.director(token).load()).rejects.toThrow('重新輸入')
-  expect((await api.load()).audit[0]).toMatchObject({ actor: '主任一', item: '停用教務主任的手機' })
+it('密碼錯誤 5 次後鎖定，期滿解除', async () => {
+  const password = server.demo.issuePassword()
+  for (let i = 0; i < 5; i++) await expect(server.signIn('x')).rejects.toThrow('不正確')
+  await expect(server.signIn(password)).rejects.toThrow('15 分鐘')
+  clock += 15 * 60_000 + 1
+  await server.signIn(password)
 })
 it('補登與調整須選原因，保留簽到時間並留下異動紀錄', async () => {
   const signedId = 'mock-1'

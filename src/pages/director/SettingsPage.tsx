@@ -5,7 +5,7 @@ import { internshipDays, validateSettings } from '../../domain/attendance'
 import { formatShortDate } from '../../domain/time'
 import type { DateString, Settings } from '../../domain/types'
 import { useApp, useData } from '../../state/AppState'
-import { DirectorsSection } from './DirectorsSection'
+import { PasswordSection } from './PasswordSection'
 import { RetentionSection } from './RetentionSection'
 
 function DateList({ label, dates, onChange }: {
@@ -78,7 +78,7 @@ export function SettingsPage() {
           )}
         </fieldset>
       </form>
-      <DirectorsSection />
+      <PasswordSection />
       <RetentionSection />
       <InstallHint />
       <button type="button" className="button secondary large" onClick={signOut}>登出</button>

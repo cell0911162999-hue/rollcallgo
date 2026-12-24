@@ -56,17 +56,14 @@ export interface DirectorApi {
   removeMessage(id: string): Promise<void>
   setInternActive(id: string, active: boolean): Promise<void>
   saveSettings(settings: Settings): Promise<void>
+  /** 更改共用密碼，並登出其他裝置 */
+  changePassword(password: string): Promise<void>
   /** 結束今日點名；仍有人未簽到時須明確確認 */
   closeDay(acknowledgeUnresolved: boolean): Promise<void>
   /** 開放或停用簽到頁的姓名選單 */
   setRosterPublic(value: boolean): Promise<void>
   /** 實習結束後才能封存。封存後資料唯讀，可解除 */
   setArchived(value: boolean): Promise<void>
-  /** 產生一次性啟用碼，24 小時內有效；同一位主任的舊碼隨即失效 */
-  issueActivation(directorId: string): Promise<string>
-  renameDirector(directorId: string, title: string): Promise<void>
-  /** 停用這位主任的所有裝置，已登入的畫面立即失效 */
-  revokeDevices(directorId: string): Promise<void>
   /** 封存後才能刪除名冊與出勤紀錄，無法復原。confirmation 須為 DELETE_PHRASE */
   deleteInternshipData(backupConfirmed: boolean, confirmation: string): Promise<void>
 }
@@ -75,10 +72,6 @@ export const DELETE_PHRASE = '確認刪除'
 
 /** 登入失效時拋出，畫面應回到登入頁 */
 export class SessionError extends Error {}
-/** 這台裝置沒有綁定或已被停用，須重新啟用 */
-export class DeviceRevokedError extends Error {
-  constructor() { super('這支手機需要重新啟用，請向其他主任索取啟用碼') }
-}
 /** 沒有收到伺服器回應：請求可能已處理也可能沒有，不可視為成功或失敗 */
 export class NetworkError extends Error {
   constructor() { super('沒有收到伺服器回應') }
@@ -92,12 +85,8 @@ export interface RealtimeListener {
 
 export interface Server {
   public: PublicApi
-  /** 這台裝置是否已綁定主任。只決定顯示哪個畫面，是否有效由後端判斷 */
-  isActivated(): boolean
-  /** 以啟用碼綁定這台裝置並設定 6 碼，完成後即登入 */
-  activate(code: string, pin: string): Promise<string>
-  /** 裝置已停用時拋出 DeviceRevokedError */
-  signIn(pin: string): Promise<string>
+  /** 所有主任共用一組密碼 */
+  signIn(password: string): Promise<string>
   signOut(token: string): Promise<void>
   director(token: string): DirectorApi
   /** 即時通道。正式版為 Supabase Realtime；原型只在同一分頁內模擬 */
@@ -111,7 +100,7 @@ export interface Server {
 }
 
 /** 連線版的主任端，登入時才載入 */
-export interface DirectorBackend extends Pick<Server, 'realtime' | 'activate' | 'signIn'> {
+export interface DirectorBackend extends Pick<Server, 'realtime' | 'signIn'> {
   api: DirectorApi
   signOut(): Promise<void>
 }
@@ -121,8 +110,8 @@ export interface Demo {
   goTo(date?: DateString): void
   /** 示範匯入用的虛構名冊 */
   sampleImport: unknown[][]
-  /** 產生示範啟用碼與隨機 6 碼，只存在記憶體 */
-  issueActivation(): { code: string; pin: string }
+  /** 隨機產生本次示範密碼，只存在記憶體 */
+  issuePassword(): string
   /** 模擬另一支手機完成簽到；沒有人可簽到時回傳 null */
   remoteCheckIn(): Promise<string | null>
   /** 模擬即時連線中斷；中斷期間不會收到變更通知 */

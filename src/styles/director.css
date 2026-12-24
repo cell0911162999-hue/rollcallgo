@@ -127,10 +127,3 @@
 .pulse-mood p { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .pulse-mood strong { font-size: 1.25rem; color: var(--text); }
 .pulse .wall li { display: flex; justify-content: space-between; align-items: center; padding: 0; min-height: 44px; }
-
-.director-list li + li { border-top: 1px solid var(--line, #e2e8f0); }
-.director-list button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; border: 0; background: none; text-align: left; }
-.director-list strong { flex: 1; font-weight: 400; }
-.director-list span { color: var(--muted); }
-.activation { display: grid; gap: 8px; text-align: center; }
-.activation strong { font-size: 2rem; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; user-select: all; }

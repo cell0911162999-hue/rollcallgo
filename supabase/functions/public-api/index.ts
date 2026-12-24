@@ -1,5 +1,5 @@
 /**
- * 免登入簽到與主任裝置登入的唯一入口（Supabase Edge Function）。
+ * 免登入簽到的唯一入口（Supabase Edge Function）。
  *
  * 匿名使用者沒有任何資料表或資料庫函式的權限，只能透過這裡取得簽到所需的最少資料。
  * 金鑰由 Supabase 自動放入執行環境，不得寫進程式碼或前端。
@@ -17,7 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CLASS_NAME = /^[1-6][0-9]{2}$/
 
 /** 每分鐘上限。全校實習生可能共用同一個校內 IP，因此不能設得太低 */
-const LIMITS = { readPerIp: 240, checkInPerIp: 60, checkInPerPerson: 10, checkInTotal: 300, extraPerIp: 120, extraPerPerson: 10, directorPerIp: 20, activateTotal: 60 }
+const LIMITS = { readPerIp: 240, checkInPerIp: 60, checkInPerPerson: 10, checkInTotal: 300, extraPerIp: 120, extraPerPerson: 10 }
 
 /** 可以直接顯示給使用者的錯誤 */
 class PublicError extends Error {
@@ -35,9 +35,9 @@ function secretKey(): string {
   return key
 }
 
-async function backend(path: string, args: Record<string, unknown>): Promise<Response> {
+async function rpc(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
   const key = secretKey()
-  return fetch(`${Deno.env.get('SUPABASE_URL')}${path}`, {
+  const response = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/${name}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json', apikey: key,
@@ -46,10 +46,6 @@ async function backend(path: string, args: Record<string, unknown>): Promise<Res
     },
     body: JSON.stringify(args),
   })
-}
-
-async function rpc(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
-  const response = await backend(`/rest/v1/rpc/${name}`, args)
   const body = await response.json().catch(() => null)
   if (response.ok) return body
   // P0001：資料庫函式主動回報的中文訊息。其他錯誤可能含內部資訊，只記錄代碼
@@ -76,22 +72,6 @@ async function limitExtra(requestId: unknown, client: string) {
   await limit(`extra:${client}`, LIMITS.extraPerIp)
   await limit(`extra:${requestId.toLowerCase()}`, LIMITS.extraPerPerson)
 }
-
-async function auth(path: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const response = await backend(`/auth/v1/admin/${path}`, args)
-  if (!response.ok) throw new Error(`auth ${path} ${response.status}`)
-  return await response.json()
-}
-
-/** 換發一次性的登入憑證，由瀏覽器兌換成 Supabase 登入狀態。不會寄出任何信件 */
-async function session({ email }: { email?: string }) {
-  if (!email) throw new Error('主任帳號不存在')
-  const link = await auth('generate_link', { type: 'magiclink', email })
-  return { token_hash: link.hashed_token }
-}
-
-const DEVICE_TOKEN = /^[0-9a-f]{64}$/
-const PIN = /^[0-9]{6}$/
 
 const actions: Record<string, (input: Record<string, unknown>, client: string) => Promise<unknown>> = {
   /** 首頁一次取得行事曆與班級，減少手機往返次數 */
@@ -124,29 +104,6 @@ const actions: Record<string, (input: Record<string, unknown>, client: string) =
     await limitExtra(request_id, client)
     if (typeof body !== 'string' || !body.trim() || body.length > 200) throw new PublicError('請輸入 60 字以內的留言')
     return rpc('public_message', { p_request_id: request_id, p_body: body })
-  },
-  /** 以一次性啟用碼綁定主任的裝置並設定 6 碼 */
-  async director_activate({ code, token, pin }, client) {
-    if (typeof code !== 'string' || code.length > 20 || typeof token !== 'string' || !DEVICE_TOKEN.test(token)
-      || typeof pin !== 'string' || !PIN.test(pin)) throw new PublicError('請輸入啟用碼與 6 位數字')
-    await limit(`director:${client}`, LIMITS.directorPerIp)
-    await limit('activate:all', LIMITS.activateTotal)
-    const args = { p_code: code, p_token: token, p_pin: pin }
-    let result = await rpc('public_activate', args) as { needs_user?: boolean; email?: string }
-    if (result.needs_user) {
-      // 內部帳號：網址為隨機值且沒有密碼，無法從一般登入途徑使用
-      const user = await auth('users', { email: `${crypto.randomUUID()}@directors.invalid`, email_confirm: true })
-      result = await rpc('public_activate', { ...args, p_user_id: user.id }) as { email?: string }
-    }
-    return session(result)
-  },
-  async director_sign_in({ token, pin }, client) {
-    if (typeof token !== 'string' || !DEVICE_TOKEN.test(token) || typeof pin !== 'string' || !PIN.test(pin)) throw new PublicError('請輸入 6 位數字')
-    await limit(`director:${client}`, LIMITS.directorPerIp)
-    const result = await rpc('public_director_sign_in', { p_token: token, p_pin: pin }) as { revoked?: boolean; remaining?: number; email?: string }
-    // 不是錯誤：前端須據此清除綁定或提示剩餘次數
-    if (result.revoked || result.remaining !== undefined) return result
-    return session(result)
   },
 }
 

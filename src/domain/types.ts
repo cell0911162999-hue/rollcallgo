@@ -87,17 +87,7 @@ export interface Pulse {
   messages: { id: string; body: string }[]
 }
 
-/** 主任身分以職稱表示，不含姓名與聯絡方式 */
-export interface Director {
-  id: string
-  title: string
-  /** 已綁定的裝置數 */
-  devices: number
-  self: boolean
-}
-
 export interface Snapshot {
-  directors: Director[]
   /** 資料庫所屬環境。測試與正式為兩個獨立專案 */
   environment: AppMode
   interns: Intern[]

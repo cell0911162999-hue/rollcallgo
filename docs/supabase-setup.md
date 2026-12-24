@@ -4,7 +4,7 @@
 
 全程使用 Supabase 網頁後台，不需安裝軟體。後台選單名稱可能隨改版略有不同。
 
-**不要給任何人（包含 AI 助理）：** 資料庫密碼、secret key、service_role key、主任的啟用碼與 6 碼。
+**不要給任何人（包含 AI 助理）：** 資料庫密碼、secret key、service_role key、主任的共用密碼。
 
 ## 1. 建立專案
 
@@ -20,14 +20,23 @@
 2. `supabase/migrations/20261224000200_security.sql`
 3. `supabase/migrations/20261224000300_functions.sql`
 4. `supabase/migrations/20261224000400_service_role.sql`
-5. `supabase/migrations/20261224000500_director_devices.sql`
+5. `supabase/migrations/20261224000500_session_check.sql`
 6. `supabase/seed.sql`（虛構資料，**只用於測試專案**）
 
-## 3. 關閉公開註冊
+## 3. 關閉註冊並設定共用密碼
 
-**Authentication** 的登入設定：關閉「Allow new users to sign up」。Email 登入方式須保持開啟，主任登入會用到，但不會寄信，也不需輸入 email。
+1. **Authentication** 的登入設定：關閉「Allow new users to sign up」。
+   Email 登入方式須保持開啟，否則主任無法登入。
+2. **Authentication > Users** 新增一位使用者，並勾選自動確認：
+   - Email：`director@rollcallgo.invalid`（固定名稱，不是真實信箱，不會寄信）
+   - Password：所有主任共用的密碼，至少 8 個字，不要使用生日、電話或校名
+3. 在 SQL Editor 執行，授予主任權限：
 
-主任帳號在第一次啟用手機時自動建立，不需在後台新增。
+```sql
+insert into public.directors select id from auth.users where email = 'director@rollcallgo.invalid';
+```
+
+主任登入時只需輸入密碼。之後可在設定頁更改，其他裝置會立即登出。忘記密碼時，在 Users 刪除該使用者後重做步驟 2 與 3。
 
 ## 4. 部署簽到函式
 
@@ -46,24 +55,10 @@
 兩者會出現在網頁程式碼中，本來就設計成可公開；資料由 RLS 與 Edge Function 保護。
 建置時設為 `VITE_SUPABASE_URL` 與 `VITE_SUPABASE_PUBLISHABLE_KEY`。誤填 secret key 時，建置會中止。
 
-## 6. 啟用主任的手機
-
-1. 第一位主任：在 SQL Editor 執行下列指令取得啟用碼。24 小時內有效，只能用一次。
-
-```sql
-select private.issue_activation(id) from public.directors where title = '主任一';
-```
-
-2. 手機開啟 `#/director`，輸入啟用碼並設定 6 碼。之後在這支手機只需輸入 6 碼。
-3. 其他主任：由已登入的主任在設定頁的「主任」產生啟用碼。職稱也在那裡修改。
-4. 換手機或遺失時，在同一處停用手機，再產生新的啟用碼。所有主任的手機都無法使用時，回到步驟 1。
-
-請固定使用同一個瀏覽器。清除瀏覽資料、或 iPhone 的 Safari 超過 7 天沒開啟網站時，可能需要重新啟用。
-
-## 7. 驗收
+## 6. 驗收
 
 - 手機開啟簽到頁，頁尾顯示「測試環境」，選班級與姓名後能簽到。
-- 主任的手機輸入 6 碼登入，顯示「即時同步中」，且看得到剛才的簽到。
+- 另一台裝置開啟 `#/director` 登入，顯示「即時同步中」，且看得到剛才的簽到。
 - 未登入時，直接查詢資料表應被拒絕。
 - 確認頻率限制依使用者來源計數：不同網路的裝置不應互相影響。
 

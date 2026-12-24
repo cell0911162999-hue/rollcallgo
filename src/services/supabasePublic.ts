@@ -18,7 +18,7 @@ interface InfoResponse {
  * 呼叫 Edge Function。沒有收到回應或伺服器異常時，請求可能已處理也可能沒有，
  * 一律拋出 NetworkError，由使用者以同一請求編號重送。
  */
-export async function call<T>(action: string, input: Record<string, unknown> = {}): Promise<T> {
+async function call<T>(action: string, input: Record<string, unknown> = {}): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {

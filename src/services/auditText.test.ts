@@ -19,19 +19,7 @@ it.each([
   [row('settings', 'update', { roster_public: [false, true] }), '主任', '開放簽到頁姓名選單'],
   [row('day_messages', 'delete', {}), '主任', '移除一則留言'],
   [row('directors', 'insert', {}, null), '系統管理者', '變更主任權限'],
-  [row('directors', 'update', { title: '已變更' }), '主任', '更改主任職稱'],
   [row('interns', 'purge', { interns: 8, records: 60 }), '主任', '刪除實習資料：8 位實習生、60 筆出勤紀錄'],
 ])('異動紀錄轉為可讀文字 %#', (input, actor, item) => {
   expect(toAuditEntry(input)).toMatchObject({ actor, item })
-})
-
-it('操作人員與裝置異動以職稱顯示', () => {
-  const directors = [
-    { id: 'd1', user_id: 'u', title: '人事主任', devices: 1, self: true },
-    { id: 'd2', user_id: null, title: '教務主任', devices: 0, self: false },
-  ]
-  const text = (action: string) => toAuditEntry(row('director_devices', action, { director: 'd2' }), directors)
-  expect(text('issue')).toMatchObject({ actor: '人事主任', item: '產生教務主任的啟用碼' })
-  expect(text('revoke').item).toBe('停用教務主任的手機')
-  expect(text('lock').item).toBe('教務主任連續輸錯 6 碼，停用該手機')
 })
