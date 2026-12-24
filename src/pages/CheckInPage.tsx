@@ -1,14 +1,15 @@
-import { CircleCheck } from 'lucide-react'
+import { ChevronRight, CircleCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AfterCheckIn } from '../components/AfterCheckIn'
-import { DaySteps, Quote } from '../components/JourneyParts'
+import { BadgeIcon, DayCard, DaySteps } from '../components/JourneyParts'
 import { PublicShell } from '../components/PublicShell'
 import { hasEnded } from '../domain/attendance'
-import { dayLabel, earnedBadges, journeyState, quoteFor, type BADGES } from '../domain/journey'
+import { earnedBadges, journeyState, type BADGES } from '../domain/journey'
 import { formatMonthDay, toDateString, toTimeString } from '../domain/time'
 import { NetworkError, type CheckInReceipt, type CheckInRequest, type PublicInfo, type PublicIntern } from '../services/api'
 import { journeyKeepsakes, lastSelection, pendingRequest } from '../services/deviceStorage'
+import { playSuccess, prepareFeedback } from '../services/feedback'
 import { useApp, useNow } from '../state/AppState'
 
 interface Done {
@@ -37,6 +38,8 @@ export function CheckInPage() {
   const [internId, setInternId] = useState('')
   const [compact, setCompact] = useState(false)
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
+  /** 連點簽到按鈕時，第二下不能落在剛出現的連結或心情上 */
+  const [settled, setSettled] = useState(false)
   const inFlight = useRef(false)
   const panel = useRef<HTMLElement>(null)
 
@@ -76,6 +79,13 @@ export function CheckInPage() {
     panel.current?.focus({ preventScroll: phase.kind === 'done' })
   }, [phase.kind])
 
+  useEffect(() => {
+    setSettled(false)
+    if (phase.kind !== 'done') return
+    const timer = setTimeout(() => setSettled(true), 700)
+    return () => clearTimeout(timer)
+  }, [phase.kind])
+
   const classes = info?.classes ?? []
   const name = interns.find((i) => i.id === internId)?.name ?? ''
   const loading = !info && !loadFailed
@@ -89,11 +99,13 @@ export function CheckInPage() {
   async function send(request: CheckInRequest) {
     if (inFlight.current) return
     inFlight.current = true
+    prepareFeedback()
     setPhase({ kind: 'sending' })
     try {
       if (!navigator.onLine) throw new NetworkError()
       const receipt = await api.checkIn(request)
       pendingRequest.clear()
+      playSuccess()
       setPhase({ kind: 'done', done: { requestId: request.requestId, receipt, name, newBadges: keep(receipt) } })
     } catch (reason) {
       if (reason instanceof NetworkError) setPhase({ kind: 'network', request })
@@ -133,19 +145,25 @@ export function CheckInPage() {
 
   if (phase.kind === 'done') {
     const { requestId, receipt, name: who, newBadges } = phase.done
+    const badge = newBadges.at(-1)
     return (
       <PublicShell environment={info?.environment}>
         <main className="receipt" ref={panel} tabIndex={-1} aria-labelledby="receipt-title">
           <CircleCheck className="receipt-icon" size={64} strokeWidth={1.75} aria-hidden />
           <h1 id="receipt-title">簽到成功</h1>
           <p className="receipt-who"><time>{toTimeString(new Date(receipt.checkedInAt))}</time><span>{who}</span></p>
-          <Link className="receipt-journey" to="/journey" aria-label={`實習旅程，第 ${day} 天，共 ${total} 天`}>
-            <span lang="en">{dayLabel(day, total)}</span>
-            <DaySteps day={day} total={total} />
-          </Link>
-          {newBadges.length > 0 && <p className="hint">新紀念：{newBadges.at(-1)!.zh}</p>}
-          <AfterCheckIn requestId={requestId} />
-          <Quote {...quoteFor(day || 1)} />
+          {day > 0 && (
+            <div className="unlock" inert={!settled}>
+              <p className="unlock-title">今天的卡片解鎖了</p>
+              <DayCard day={day} />
+              <Link className="unlock-progress" to="/journey">
+                <DaySteps day={day} total={total} />
+                <span>已走到第 {day} 天，共 {total} 天<ChevronRight size={18} aria-hidden /></span>
+              </Link>
+              {badge && <p className="unlock-badge"><BadgeIcon id={badge.id} size={24} />達成成就：{badge.zh}</p>}
+            </div>
+          )}
+          <div className="receipt-extra" inert={!settled}><AfterCheckIn requestId={requestId} /></div>
         </main>
       </PublicShell>
     )
@@ -211,6 +229,9 @@ export function CheckInPage() {
               {phase.kind === 'idle' && phase.error && (
                 <div className="check-in-error" role="alert">
                   <p>{phase.error}</p>
+                  {phase.error.includes('已有出勤紀錄') && journeyKeepsakes.read(internId).includes(today) && (
+                    <Link className="text-button" to="/journey">看今天解鎖的卡片</Link>
+                  )}
                   {phase.error.includes('已有出勤紀錄') && nextDay && server.demo && (
                     <button type="button" className="text-button" onClick={() => { server.demo?.goTo(nextDay); reset() }}>原型：換到下一個實習日再試</button>
                   )}

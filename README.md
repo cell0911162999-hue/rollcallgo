@@ -61,7 +61,7 @@ SUPABASE_LIVE_URL=http://127.0.0.1:54321 SUPABASE_LIVE_PUBLISHABLE_KEY=... SUPAB
 | `src/data/mock.ts` | 虛構測試資料 |
 | `src/services/deviceStorage.ts` | 只存在本機的選擇與旅程紀念 |
 | `src/pages/CheckInPage.tsx` | 免登入簽到頁 |
-| `src/pages/JourneyPage.tsx` | 實習旅程與紀念畫面 |
+| `src/pages/JourneyPage.tsx` | 每日卡片、成就與結業畫面 |
 | `public/sw.js` | PWA 離線開啟畫面，不快取任何簽到請求 |
 | `src/pages/director/` | 主任端畫面，進入時才下載 |
 | `src/pages/director/useBoardLayout.ts` | 班級排序與避免畫面跳動 |

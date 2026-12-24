@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createMockSnapshot, DEMO_DATE } from '../data/mock'
 import { buildRows, hasEnded, internshipDays } from './attendance'
 import { briefing, dailySummary } from './briefing'
-import { BADGES, earnedBadges, journeyState, QUOTES } from './journey'
+import { BADGES, earnedBadges, CARDS, journeyState, openedCards } from './journey'
 import { taipeiDate } from './time'
 
 const data = createMockSnapshot()
@@ -26,6 +26,14 @@ describe('實習旅程', () => {
   it('最後一個實習日之後才算結束', () => {
     expect([hasEnded('2027-04-02', days), hasEnded('2027-04-03', days), hasEnded('2027-04-03', [])]).toEqual([false, true, false])
   })
+  it('今天的卡片簽到後才打開，過去的日子不留缺口', () => {
+    expect(openedCards(days, '2027-03-14', [])).toBe(0)
+    expect(openedCards(days, '2027-03-15', [])).toBe(0)
+    expect(openedCards(days, '2027-03-15', ['2027-03-15'])).toBe(1)
+    expect(openedCards(days, '2027-03-17', ['2027-03-15'])).toBe(2)
+    expect(openedCards(days, '2027-04-03', [])).toBe(15)
+    expect(new Set(CARDS.map((c) => c.title)).size).toBe(15)
+  })
   const ids = (today: string, kept: string[]) => earnedBadges(journeyState(days, today, kept)).map((b) => b.id)
   it('依實習日計算進度', () => {
     expect(days).toHaveLength(15)
@@ -44,7 +52,7 @@ describe('實習旅程', () => {
     expect(ids('2027-04-03', ['2027-03-20'])).toEqual([])
   })
   it('15 則雙語語錄且不重複', () => {
-    expect(new Set(QUOTES.map((q) => q.en)).size).toBe(15)
-    expect(QUOTES.every((q) => q.en && q.zh)).toBe(true)
+    expect(new Set(CARDS.map((q) => q.en)).size).toBe(15)
+    expect(CARDS.every((q) => q.en && q.zh)).toBe(true)
   })
 })

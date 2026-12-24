@@ -1,5 +1,5 @@
 import { CalendarCheck, Footprints, GraduationCap, HandHeart, Sprout, Users, type LucideIcon } from 'lucide-react'
-import type { BADGES, BadgeId } from '../domain/journey'
+import { cardFor, type BADGES, type BadgeId } from '../domain/journey'
 
 const ICONS: Record<BadgeId, LucideIcon> = {
   first_step: Footprints,
@@ -10,22 +10,31 @@ const ICONS: Record<BadgeId, LucideIcon> = {
   mission_complete: GraduationCap,
 }
 
+export function BadgeIcon({ id, size }: { id: BadgeId; size: number }) {
+  const Icon = ICONS[id]
+  return <Icon size={size} aria-hidden />
+}
+
 export function Badge({ badge, earned }: { badge: (typeof BADGES)[number]; earned: boolean }) {
-  const Icon = ICONS[badge.id]
   return (
     <div className={earned ? 'keepsake earned' : 'keepsake'}>
-      <Icon size={24} aria-hidden />
+      <BadgeIcon id={badge.id} size={24} />
       <p><strong lang="en">{badge.name}</strong><span>{badge.zh}</span></p>
       <small>{earned ? '已獲得' : badge.rule}</small>
     </div>
   )
 }
 
-export function Quote({ en, zh }: { en: string; zh: string }) {
+/** 解鎖當天的卡片 */
+export function DayCard({ day, heading: Heading = 'h2' }: { day: number; heading?: 'h2' | 'h3' }) {
+  const { title, en, zh } = cardFor(day)
   return (
-    <figure className="quote">
-      <blockquote><p lang="en">{en}</p><p>{zh}</p></blockquote>
-    </figure>
+    <section className="day-card" aria-label={`第 ${day} 天的卡片`}>
+      <p className="day-card-day" lang="en">Day {String(day).padStart(2, '0')}</p>
+      <Heading>{title}</Heading>
+      <p lang="en">{en}</p>
+      <p>{zh}</p>
+    </section>
   )
 }
 
@@ -33,7 +42,7 @@ export function Quote({ en, zh }: { en: string; zh: string }) {
 export function DaySteps({ day, total }: { day: number; total: number }) {
   return (
     <span className="day-steps" aria-hidden>
-      {Array.from({ length: total }, (_, i) => <i key={i} className={i < day ? 'on' : undefined} />)}
+      {Array.from({ length: total }, (_, i) => <i key={i} className={i < day - 1 ? 'on' : i === day - 1 ? 'on today' : undefined} />)}
     </span>
   )
 }

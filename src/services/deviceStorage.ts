@@ -6,6 +6,7 @@ import type { DateString } from '../domain/types'
 
 const SELECTION = 'rollcallgo:last-selection'
 const JOURNEY = 'rollcallgo:journey'
+const SOUND_OFF = 'rollcallgo:sound-off'
 const PENDING = 'rollcallgo:pending'
 
 function read(key: string): unknown {
@@ -52,6 +53,11 @@ export const journeyKeepsakes = {
     return dates
   },
   clear: () => remove(JOURNEY),
+}
+
+export const soundOff = {
+  read: () => read(SOUND_OFF) === true,
+  save: (off: boolean) => (off ? write(SOUND_OFF, true) : remove(SOUND_OFF)),
 }
 
 /**

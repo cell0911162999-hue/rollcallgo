@@ -88,8 +88,8 @@ personal account, and sign-in code designs. Do not reintroduce them.
 - There is no "late" status. Statuses are: checked in, not checked in, leave, and absent.
   Absent is only ever set by the director, never inferred.
 - Allow one official check-in record per person per day.
-- After check-in, switch to a completion screen: check icon, 簽到成功, time and name, Day XX / 15,
-  segmented progress, and the daily bilingual quote.
+- After check-in, switch to a completion screen: check icon, 簽到成功, time and name, the day's unlocked card
+  (day number, theme, bilingual quote), and segmented progress.
 - Do not offer attendance history or reveal anyone's existing status on the public side.
 - Keep daily check-in to the fewest possible steps; a returning user should need one tap.
 - Show distinct states for loading, sending, success, and network failure.
@@ -149,6 +149,10 @@ daily attendance entirely from a phone.
 - No individual rankings and no penalty for approved leave.
 - Achievements are local keepsakes on the device, clearly separated from official records.
   Never expose attendance history to support them.
+- One card per internship day. Today's card opens only after the server confirms the check-in; past days are always
+  open, so leave or absence never leaves a visible gap.
+- A successful check-in plays a short synthesized chime and a light vibration, never before confirmation. The sound
+  can be turned off on the journey page. iOS browsers do not support web vibration.
 - Gamification must not compromise security, accuracy, or ease of use.
 
 ## Priorities
