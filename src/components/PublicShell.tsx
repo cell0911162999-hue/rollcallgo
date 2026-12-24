@@ -1,6 +1,44 @@
-import type { ReactNode } from 'react'
-import { TopBar } from './TopBar'
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { journeyKeepsakes, lastSelection } from '../services/deviceStorage'
+import { useApp } from '../state/AppState'
+import { Dialog } from './Dialog'
+import { PrototypeTag } from './PrototypeTools'
 
-export const PublicShell = ({ children }: { children: ReactNode }) => (
-  <div className="public"><TopBar />{children}</div>
-)
+/** 免登入頁面的共用版面：品牌名稱、內容、頁尾 */
+export function PublicShell({ children, onForget }: { children: ReactNode; onForget?(): void }) {
+  const [privacy, setPrivacy] = useState(false)
+  return (
+    <div className="public">
+      <header className="brand"><Link to="/">RollCall GO!</Link></header>
+      {children}
+      <footer className="public-footer">
+        <button type="button" className="text-button" aria-haspopup="dialog" onClick={() => setPrivacy(true)}>隱私說明</button>
+        <PrototypeTag />
+      </footer>
+      {privacy && <PrivacyDialog onClose={() => setPrivacy(false)} onForget={onForget} />}
+    </div>
+  )
+}
+
+function PrivacyDialog({ onClose, onForget }: { onClose(): void; onForget?(): void }) {
+  const { notify } = useApp()
+  return (
+    <Dialog title="隱私說明" onClose={onClose} dismissable>
+      <div className="dialog-body">
+        <p>本系統僅使用姓名、實習班級及必要出勤紀錄，作為雙語教學實習出勤管理之用。</p>
+        <p className="hint">這台裝置會記住上次選擇的人與簽到日期，方便下次簽到及顯示旅程紀念。這些內容只留在裝置上。</p>
+        <button
+          type="button" className="button secondary"
+          onClick={() => {
+            lastSelection.clear()
+            journeyKeepsakes.clear()
+            onForget?.()
+            notify('已清除這台裝置的記錄')
+            onClose()
+          }}
+        >清除這台裝置的記錄</button>
+      </div>
+    </Dialog>
+  )
+}

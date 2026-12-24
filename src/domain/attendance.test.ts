@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockSnapshot, DEMO_DATE } from '../data/mock'
-import { buildRows, classState, groupByClass, isInternshipDay, validateSettings, windowState } from './attendance'
+import { buildRows, groupByClass, isInternshipDay, validateSettings } from './attendance'
 import { taipeiDate, toDateString } from './time'
 
 const data = createMockSnapshot()
@@ -22,23 +22,17 @@ describe('日期與時區', () => {
   })
 })
 
-describe('簽到判定', () => {
-  it.each([['06:29', 'before'], ['06:30', 'open'], ['07:30', 'open'], ['07:31', 'closed']])(
-    '%s 為 %s', (time, state) => expect(windowState(at(time), s)).toBe(state))
-})
-
 describe('出勤總覽', () => {
   it('未簽到人數多的班級最前，沒有遲到狀態', () => {
     const rows = buildRows(data, DEMO_DATE, DEMO_DATE, at('07:10'))
     expect(new Set(rows.map((r) => r.status))).toEqual(new Set(['present', 'missing', 'leave']))
     expect(groupByClass(rows).map((g) => [g.className, g.missing])).toEqual([['201', 2], ['101', 1], ['102', 0], ['202', 0]])
   })
-  it('班內未簽到者在前；有人請假時不稱為全員到齊', () => {
+  it('班內未簽到者在前', () => {
     const groups = groupByClass(buildRows(data, DEMO_DATE, DEMO_DATE, at('07:10')))
     expect(groups[1]!.rows.map((r) => r.intern.name)).toEqual(['陳柏睿', '林予安'])
-    expect(groups.map((g) => classState(g.rows))).toEqual(['incomplete', 'incomplete', 'all_present', 'complete'])
   })
-  it('截止後仍為未簽到，不自動判定缺席', () => {
+  it('當天結束仍為未簽到，不自動判定缺席', () => {
     const rows = buildRows(data, DEMO_DATE, DEMO_DATE, at('12:00'))
     expect(rows.filter((r) => r.status === 'missing')).toHaveLength(3)
     expect(rows.some((r) => r.status === 'absent')).toBe(false)
@@ -50,7 +44,7 @@ describe('出勤總覽', () => {
     expect(buildRows(data, DEMO_DATE, '2027-04-02', at('08:20'))).toHaveLength(8)
   })
   it('新加入者不會被補記過去的未簽到', () => {
-    const extra = { ...data, interns: [{ ...data.interns[0]!, id: 'new', rosterSince: DEMO_DATE }], records: [] }
+    const extra = { ...data, interns: [{ ...data.interns[0]!, id: 'new', activeFrom: DEMO_DATE }], records: [] }
     expect(buildRows(extra, s.startDate, DEMO_DATE, at('08:20'))).toHaveLength(1)
   })
 })
@@ -58,5 +52,5 @@ describe('出勤總覽', () => {
 it('設定驗證會擋下順序錯誤與空白數值', () => {
   expect(validateSettings(s)).toEqual([])
   expect(validateSettings({ ...s, endDate: '2027-03-01' })).toHaveLength(1)
-  expect(validateSettings({ ...s, closesAt: '06:00' })).toHaveLength(1)
+  expect(validateSettings({ ...s, schoolName: ' ' })).toHaveLength(1)
 })

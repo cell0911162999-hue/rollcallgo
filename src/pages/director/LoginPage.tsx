@@ -1,6 +1,4 @@
-import { FlaskConical } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { PublicShell } from '../../components/PublicShell'
 import { useApp } from '../../state/AppState'
 
@@ -47,12 +45,8 @@ export function LoginPage() {
           <input type="password" value={password} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
         </label>
         <button type="submit" className="button primary large" disabled={busy}>登入</button>
-        <div className="demo-tool">
-          <button type="button" className="button secondary" onClick={issue}><FlaskConical size={18} aria-hidden />產生示範帳密並填入</button>
-          <p className="hint">原型工具。密碼每次隨機產生，只存在這個分頁。請勿輸入真實密碼。</p>
-        </div>
+        <button type="button" className="text-button" onClick={issue}>原型：產生示範帳密並填入</button>
       </form>
-      <p>實習生簽到不需登入，<Link to="/">前往簽到頁</Link></p>
     </main>
     </PublicShell>
   )

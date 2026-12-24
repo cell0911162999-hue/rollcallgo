@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { LoadBoundary, Loading } from './components/LoadBoundary'
 import { CheckInPage } from './pages/CheckInPage'
 
@@ -8,16 +8,18 @@ const JourneyPage = lazy(() => import('./pages/JourneyPage').then((m) => ({ defa
 const DirectorApp = lazy(() => import('./pages/director/DirectorApp').then((m) => ({ default: m.DirectorApp })))
 
 export function App() {
+  const { key } = useLocation()
   return (
     <LoadBoundary>
-        <Suspense fallback={<Loading />}>
-          <Routes>
-            <Route path="/" element={<CheckInPage />} />
-            <Route path="/journey" element={<JourneyPage />} />
-            <Route path="/director/*" element={<DirectorApp />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          {/* key：在完成畫面點品牌名稱時，回到乾淨的首頁 */}
+          <Route path="/" element={<CheckInPage key={key} />} />
+          <Route path="/journey" element={<JourneyPage />} />
+          <Route path="/director/*" element={<DirectorApp />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </LoadBoundary>
   )
 }

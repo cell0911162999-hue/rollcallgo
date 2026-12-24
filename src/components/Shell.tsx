@@ -1,20 +1,23 @@
 import type { LucideIcon } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { useApp } from '../state/AppState'
+import { formatMonthDay, toDateString } from '../domain/time'
+import { useApp, useNow } from '../state/AppState'
 import { OfficialModeNotice } from './OfficialModeNotice'
 import { TopBar } from './TopBar'
 
 export interface NavItem {
   to: string
-  /** 導覽列短名 */
   label: string
-  title: string
   icon: LucideIcon
 }
 
 export function Shell({ nav }: { nav: NavItem[] }) {
   const { mode } = useApp()
   const { pathname } = useLocation()
+  const today = formatMonthDay(toDateString(useNow()))
+  const page = nav.find((n) => pathname.startsWith(n.to))
+  // 總覽以今日日期為標題
+  const title = page === nav[0] ? today : page?.label ?? '設定'
   return (
     <div className="shell">
       <a className="skip-link" href="#main" onClick={(e) => {
@@ -22,10 +25,10 @@ export function Shell({ nav }: { nav: NavItem[] }) {
         e.preventDefault()
         document.getElementById('main')?.focus()
       }}>跳到主要內容</a>
-      <TopBar title={nav.find((n) => pathname.startsWith(n.to))?.title ?? '主任後台'} />
+      <TopBar title={title} />
       <nav className="nav" aria-label="主選單">
-        {nav.map(({ to, label, title, icon: Icon }) => (
-          <NavLink key={to} to={to} aria-label={title}>
+        {nav.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to}>
             <Icon size={22} aria-hidden />
             <span>{label}</span>
           </NavLink>

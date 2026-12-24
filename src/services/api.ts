@@ -1,33 +1,30 @@
 import type {
-  AdjustedStatus, ContactResult, DateString, InternDraft, Settings, Snapshot, TimeString,
+  AdjustedStatus, DateString, InternDraft, Settings, Snapshot,
 } from '../domain/types'
 
 /**
- * 免登入端可取得的全部內容。除了這裡列出的欄位，不得增加任何名冊、聯絡或出勤資料。
+ * 免登入端可取得的全部內容。除了這裡列出的欄位，不得增加任何名冊或出勤資料。
  * 正式版由後端函式提供，匿名使用者沒有任何資料表權限。
  */
 export interface PublicApi {
   getInfo(): Promise<PublicInfo>
   listClasses(): Promise<string[]>
-  /** 只含同意公開且目前列入點名者 */
+  /** 只含目前啟用者。主任停用姓名選單或實習結束後為空 */
   listInterns(className: string): Promise<PublicIntern[]>
-  /** 時段、日期與重複與否皆由後端判定，時間取伺服器時間 */
+  /** 日期與重複與否皆由後端判定，時間取伺服器時間 */
   checkIn(request: CheckInRequest): Promise<CheckInReceipt>
 }
 
 export interface PublicInfo {
   schoolName: string
   isInternshipDay: boolean
-  opensAt: TimeString
-  closesAt: TimeString
   /** 全部實習日，用於旅程進度 */
   days: DateString[]
 }
 
 export interface PublicIntern {
   id: string
-  /** 同班同名時才附上實習編號以供分辨 */
-  label: string
+  name: string
 }
 
 export interface CheckInRequest {
@@ -37,25 +34,30 @@ export interface CheckInRequest {
 }
 
 export interface CheckInReceipt {
-  code: string
   checkedInAt: string
 }
 
 /** 主任專用，每次呼叫都由後端重新驗證登入狀態與角色 */
 export interface DirectorApi {
   load(): Promise<Snapshot>
-  /** 補登或調整出勤；原簽到時間保留，原因必填並寫入異動紀錄。該日若已結案會重新開啟 */
+  /** 補登或調整出勤；原簽到時間保留，原因須取自 REASONS，並寫入異動紀錄。該日若已結案會重新開啟 */
   setAttendance(internId: string, date: DateString, status: AdjustedStatus, reason: string): Promise<void>
   saveIntern(draft: InternDraft, id?: string): Promise<void>
-  importInterns(drafts: InternDraft[]): Promise<void>
+  /** 已在名冊中的同班同名者會略過；回傳實際新增人數 */
+  importInterns(drafts: InternDraft[]): Promise<number>
   setInternActive(id: string, active: boolean): Promise<void>
   saveSettings(settings: Settings): Promise<void>
-  logContact(internId: string, result: ContactResult, note: string): Promise<void>
-  /** 空白即刪除備註 */
-  saveNote(internId: string, date: DateString, text: string): Promise<void>
   /** 結束今日點名；仍有人未簽到時須明確確認 */
-  closeDay(note: string, acknowledgeUnresolved: boolean): Promise<void>
+  closeDay(acknowledgeUnresolved: boolean): Promise<void>
+  /** 開放或停用簽到頁的姓名選單 */
+  setRosterPublic(value: boolean): Promise<void>
+  /** 實習結束後才能封存。封存後資料唯讀，可解除 */
+  setArchived(value: boolean): Promise<void>
+  /** 封存後才能刪除名冊與出勤紀錄，無法復原。confirmation 須為 DELETE_PHRASE */
+  deleteInternshipData(backupConfirmed: boolean, confirmation: string): Promise<void>
 }
+
+export const DELETE_PHRASE = '確認刪除'
 
 /** 登入失效時拋出，畫面應回到登入頁 */
 export class SessionError extends Error {}

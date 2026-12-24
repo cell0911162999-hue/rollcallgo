@@ -1,4 +1,3 @@
-import { Download } from 'lucide-react'
 import { useState } from 'react'
 import { rangeError, RecordFilters, type RangeFilter } from '../../components/RecordFilters'
 import { buildRows, internshipDays, STATUS_LABEL, STATUSES, summarize } from '../../domain/attendance'
@@ -10,6 +9,7 @@ import { useApp, useData, useNow } from '../../state/AppState'
 
 type ReportType = 'summary' | 'detail'
 const PREVIEW_ROWS = 10
+const SOURCE_LABEL = { self: '自助簽到', manual: '人工補登' }
 
 export function ReportsPage() {
   const { run } = useApp()
@@ -32,23 +32,23 @@ export function ReportsPage() {
     .filter((r) => !range.className || r.intern.className === range.className)
 
   const header = type === 'summary'
-    ? ['班級', '姓名', '實習編號', '應到日數', ...STATUSES.map((s) => STATUS_LABEL[s])]
-    : ['日期', '班級', '姓名', '實習編號', '簽到時間', '狀態', '憑證編號', '備註']
+    ? ['班級', '姓名', '應到日數', ...STATUSES.map((s) => STATUS_LABEL[s])]
+    : ['日期', '班級', '姓名', '簽到時間', '狀態', '紀錄來源']
   const body: Cell[][] = type === 'summary'
     ? summarize(rows).map(({ intern, days, counts }) => [
-        intern.className, intern.name, intern.code, days, ...STATUSES.map((s) => counts[s]),
+        intern.className, intern.name, days, ...STATUSES.map((s) => counts[s]),
       ])
     : rows.map((r) => [
-        r.date, r.intern.className, r.intern.name, r.intern.code,
+        r.date, r.intern.className, r.intern.name,
         r.record?.checkInAt ? toTimeString(new Date(r.record.checkInAt)) : '',
-        STATUS_LABEL[r.status], r.record?.receiptCode ?? '', r.record?.note ?? '',
+        STATUS_LABEL[r.status], r.record ? SOURCE_LABEL[r.record.source] : '',
       ])
 
   /** 狀態欄位對應的顏色；人數為 0 時不上色 */
   const statusOf = (value: Cell, column: number): AttendanceStatus | undefined =>
     type === 'detail'
-      ? (column === 5 ? STATUSES.find((s) => STATUS_LABEL[s] === value) : undefined)
-      : value ? STATUSES[column - 4] : undefined
+      ? (column === 4 ? STATUSES.find((s) => STATUS_LABEL[s] === value) : undefined)
+      : value ? STATUSES[column - 3] : undefined
 
   function download() {
     const label = type === 'summary' ? '出勤統計' : '出勤明細'
@@ -62,12 +62,8 @@ export function ReportsPage() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <div><p>報表不含手機與 Email。</p></div>
-        <button type="button" className="button primary" disabled={!body.length} onClick={download}><Download size={18} aria-hidden />匯出 Excel</button>
-      </header>
-      <fieldset className="segmented">
-        <legend>報表內容</legend>
+      <fieldset className="choices">
+        <legend className="sr-only">報表內容</legend>
         {([['summary', '個人統計'], ['detail', '逐日明細']] as const).map(([v, label]) => (
           <label key={v}><input type="radio" name="report" checked={type === v} onChange={() => setType(v)} /><span>{label}</span></label>
         ))}
@@ -87,7 +83,6 @@ export function ReportsPage() {
         <p className="empty-line">這段期間沒有可匯出的紀錄。</p>
       ) : (
         <>
-          <h2>預覽</h2>
           <div className="table-wrap" tabIndex={0} role="region" aria-label="報表預覽">
             <table className="data-table">
               <thead><tr>{header.map((h) => <th key={h}>{h}</th>)}</tr></thead>
@@ -102,9 +97,9 @@ export function ReportsPage() {
             </table>
           </div>
           <p className="hint">
-            {body.length > PREVIEW_ROWS ? `預覽前 ${PREVIEW_ROWS} 筆，匯出檔案包含全部 ${body.length} 筆。` : `共 ${body.length} 筆。`}
-            只包含到今天為止的實習日。檔名與第一列會標示為測試資料。
+            共 {body.length} 筆{body.length > PREVIEW_ROWS && `，預覽前 ${PREVIEW_ROWS} 筆`}
           </p>
+          <button type="button" className="button primary large" onClick={download}>匯出 Excel</button>
         </>
       )}
     </div>

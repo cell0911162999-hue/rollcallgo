@@ -13,7 +13,7 @@ interface BoardClass {
 }
 
 /**
- * 決定班級卡片的排列與預設展開。狀態、顏色與人數由呼叫端即時更新，
+ * 決定班級的排列與預設展開。狀態、顏色與人數由呼叫端即時更新，
  * 只有會移動畫面的部分在操作面板開啟、捲動或觸控期間暫緩，停手後才套用。
  * viewKey 改變（換日期、換篩選、名冊異動）時立即重排。
  */
@@ -40,7 +40,7 @@ export function useBoardLayout({ groups, viewKey, filtered, matches, hold, board
     held.current = {
       key: viewKey,
       classes: groups
-        .map((g) => ({ className: g.className, open: filtered || g.missing > 0, ids: g.rows.filter(matches).map((r) => r.intern.id) }))
+        .map((g) => ({ className: g.className, open: filtered, ids: g.rows.filter(matches).map((r) => r.intern.id) }))
         .filter((c) => c.ids.length),
     }
   }

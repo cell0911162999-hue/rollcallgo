@@ -1,13 +1,14 @@
-import { Plus, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { InstallHint } from '../../components/InstallHint'
 import { internshipDays, validateSettings } from '../../domain/attendance'
 import { formatShortDate } from '../../domain/time'
 import type { DateString, Settings } from '../../domain/types'
 import { useApp, useData } from '../../state/AppState'
+import { RetentionSection } from './RetentionSection'
 
-function DateList({ label, help, dates, onChange }: {
+function DateList({ label, dates, onChange }: {
   label: string
-  help: string
   dates: DateString[]
   onChange(dates: DateString[]): void
 }) {
@@ -21,10 +22,10 @@ function DateList({ label, help, dates, onChange }: {
           <button
             type="button" className="button secondary" disabled={!value || dates.includes(value)} aria-label={`加入${label}`}
             onClick={() => { onChange([...dates, value].sort()); setValue('') }}
-          ><Plus size={16} aria-hidden />加入</button>
+          >加入</button>
         </span>
       </label>
-      {dates.length === 0 ? <p className="hint">{help}</p> : (
+      {dates.length > 0 && (
         <ul className="chips">
           {dates.map((d) => (
             <li key={d}>{formatShortDate(d)}
@@ -38,15 +39,15 @@ function DateList({ label, help, dates, onChange }: {
 }
 
 export function SettingsPage() {
-  const { api, run } = useApp()
-  const { settings } = useData()
+  const { api, run, signOut } = useApp()
+  const { settings, retention } = useData()
   const [form, setForm] = useState<Settings>(settings)
   const set = (patch: Partial<Settings>) => setForm((f) => ({ ...f, ...patch }))
   const errors = validateSettings(form)
   const dirty = JSON.stringify(form) !== JSON.stringify(settings)
   const days = form.startDate && form.endDate ? internshipDays(form).length : 0
 
-  const input = (key: 'schoolName' | 'startDate' | 'endDate' | 'opensAt' | 'closesAt', label: string, type: string) => (
+  const input = (key: 'schoolName' | 'startDate' | 'endDate', label: string, type: string) => (
     <label className="field">
       <span>{label}</span>
       <input type={type} value={form[key]} onChange={(e) => set({ [key]: e.target.value })} />
@@ -59,33 +60,26 @@ export function SettingsPage() {
   }
 
   return (
-    <form className="page settings" onSubmit={submit} noValidate>
-      <header className="page-header"><div><p>套用於測試模式，重新整理後會還原。</p></div></header>
-
-      <section>
-        <div><h2>實習日期</h2><p>共 {days} 個實習日。週末預設不點名。</p></div>
-        <div className="form-grid">
+    <div className="page settings">
+      <form onSubmit={submit} noValidate>
+        <fieldset disabled={!!retention.archivedAt}>
+          <legend className="section-title">實習期間<span>{days} 個實習日</span></legend>
           {input('schoolName', '學校名稱', 'text')}
           <div className="pair">{input('startDate', '開始日期', 'date')}{input('endDate', '結束日期', 'date')}</div>
-          <DateList label="停課日" help="尚未設定。國定假日請依學校行事曆加入。" dates={form.holidays} onChange={(holidays) => set({ holidays })} />
-          <DateList label="補課日" help="尚未設定。可加入需要到校的週末。" dates={form.makeupDays} onChange={(makeupDays) => set({ makeupDays })} />
-        </div>
-      </section>
-
-      <section>
-        <div><h2>簽到時段</h2><p>截止後關閉自助簽到，需由主任補登。系統不記錄遲到。</p></div>
-        <div className="form-grid">
-          <div className="pair">{input('opensAt', '開放簽到', 'time')}{input('closesAt', '簽到截止', 'time')}</div>
-        </div>
-      </section>
-
-      {errors.length > 0 && <ul className="error-box" role="alert">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
-      {dirty ? (
-        <div className="save-bar">
-          <button type="button" className="button secondary" onClick={() => setForm(settings)}>捨棄變更</button>
-          <button type="submit" className="button primary" disabled={errors.length > 0}>儲存設定</button>
-        </div>
-      ) : <p className="hint">設定已是最新</p>}
-    </form>
+          <DateList label="停課日" dates={form.holidays} onChange={(holidays) => set({ holidays })} />
+          <DateList label="補課日" dates={form.makeupDays} onChange={(makeupDays) => set({ makeupDays })} />
+          {errors.length > 0 && <ul className="error-box" role="alert">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
+          {dirty && (
+            <div className="save-bar">
+              <button type="button" className="button secondary" onClick={() => setForm(settings)}>捨棄變更</button>
+              <button type="submit" className="button primary" disabled={errors.length > 0}>儲存設定</button>
+            </div>
+          )}
+        </fieldset>
+      </form>
+      <RetentionSection />
+      <InstallHint />
+      <button type="button" className="button secondary large" onClick={signOut}>登出</button>
+    </div>
   )
 }

@@ -8,9 +8,6 @@ const dateFmt = new Intl.DateTimeFormat('en-CA', {
 const timeFmt = new Intl.DateTimeFormat('en-GB', {
   timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
-const timeSecFmt = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-})
 const longDateFmt = new Intl.DateTimeFormat('zh-TW', {
   timeZone: TZ, year: 'numeric', month: 'long', day: 'numeric', weekday: 'long',
 })
@@ -27,7 +24,6 @@ export function taipeiDate(date: DateString, time: TimeString = '00:00'): Date {
 
 export const toDateString = (d: Date): DateString => dateFmt.format(d)
 export const toTimeString = (d: Date): TimeString => timeFmt.format(d)
-export const toTimeWithSeconds = (d: Date): string => timeSecFmt.format(d)
 export const formatLongDate = (date: DateString) => longDateFmt.format(taipeiDate(date))
 /** 例：3月24日 · 星期三 */
 export const formatMonthDay = (date: DateString) => `${monthDayFmt.format(taipeiDate(date))} · ${weekdayFmt.format(taipeiDate(date))}`

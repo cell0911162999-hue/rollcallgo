@@ -7,10 +7,10 @@ export type Cell = string | number
 
 /** 與畫面相同的狀態配色 */
 const STATUS_STYLE: Record<AttendanceStatus, { textColor: string; backgroundColor: string; fontWeight: 'bold' }> = {
-  present: { textColor: '#16803C', backgroundColor: '#EAF7EE', fontWeight: 'bold' },
-  missing: { textColor: '#C62828', backgroundColor: '#FBE8E6', fontWeight: 'bold' },
+  present: { textColor: '#16803C', backgroundColor: '#EFF8F1', fontWeight: 'bold' },
+  missing: { textColor: '#C62828', backgroundColor: '#FDF1F0', fontWeight: 'bold' },
   leave: { textColor: '#2563EB', backgroundColor: '#EDF3FF', fontWeight: 'bold' },
-  absent: { textColor: '#64748B', backgroundColor: '#F8FAFC', fontWeight: 'bold' },
+  absent: { textColor: '#64748B', backgroundColor: '#FAFBFC', fontWeight: 'bold' },
 }
 
 export async function readRosterFile(file: File): Promise<unknown[][]> {
@@ -33,7 +33,7 @@ export async function downloadSheet(fileName: string, sheet: string, rows: Cell[
   const data: SheetData = rows.map((row, i) => {
     return row.map((value, column) => {
       const status = i > headerRow ? statusOf?.(value, column) : undefined
-      const style = i === headerRow ? { fontWeight: 'bold' as const, backgroundColor: '#CFFAF1' } : status ? STATUS_STYLE[status] : {}
+      const style = i === headerRow ? { fontWeight: 'bold' as const, backgroundColor: '#EEF1F1' } : status ? STATUS_STYLE[status] : {}
       return typeof value === 'number' ? { value, type: Number, ...style } : { value, type: String, ...style }
     })
   })
@@ -47,5 +47,5 @@ export async function downloadSheet(fileName: string, sheet: string, rows: Cell[
 export const downloadRosterTemplate = () =>
   downloadSheet('實習生名冊範本.xlsx', '名冊', [
     [...ROSTER_HEADERS],
-    ['T101-9', '範例姓名', '101', '範例大學', '0900000109', '', '是'],
+    ['101', '範例姓名'],
   ])

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockSnapshot, DEMO_DATE } from '../data/mock'
-import { buildRows, internshipDays } from './attendance'
+import { buildRows, hasEnded, internshipDays } from './attendance'
 import { briefing, dailySummary } from './briefing'
 import { BADGES, earnedBadges, journeyState, QUOTES } from './journey'
 import { taipeiDate } from './time'
@@ -13,17 +13,19 @@ describe('晨間簡報', () => {
   it('四種狀態人數', () => {
     expect(briefing(rows)).toMatchObject({ expected: 8, present: 4, missing: 3, leave: 1, absent: 0, settled: false })
   })
-  it('摘要標示測試資料，且不含聯絡資料與請假事由', () => {
-    const text = dailySummary({ schoolName: '學校', date: DEMO_DATE, rows, contactLogs: [], note: '', isTest: true })
+  it('摘要標示測試資料，只含班級、姓名與狀態', () => {
+    const text = dailySummary({ schoolName: '學校', date: DEMO_DATE, rows, isTest: true })
     expect(text).toContain('【測試資料】')
-    expect(text).toContain('未簽到：101 陳柏睿（尚未聯繫）、201 張語彤')
+    expect(text).toContain('未簽到：101 陳柏睿、201 張語彤')
     expect(text).toContain('請假：202 王思妤')
-    expect(text).not.toMatch(/事假|0900|@/)
   })
 })
 
 describe('實習旅程', () => {
   const days = internshipDays(s)
+  it('最後一個實習日之後才算結束', () => {
+    expect([hasEnded('2027-04-02', days), hasEnded('2027-04-03', days), hasEnded('2027-04-03', [])]).toEqual([false, true, false])
+  })
   const ids = (today: string, kept: string[]) => earnedBadges(journeyState(days, today, kept)).map((b) => b.id)
   it('依實習日計算進度', () => {
     expect(days).toHaveLength(15)

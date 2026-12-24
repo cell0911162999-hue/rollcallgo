@@ -10,81 +10,55 @@ export type RecordedStatus = 'present' | 'leave' | 'absent'
 /** missing 由「沒有紀錄」推導，不寫入 */
 export type AttendanceStatus = RecordedStatus | 'missing'
 
+/** 名冊只有這些欄位。不得加入聯絡方式、學號、學校或其他個人資料 */
 export interface Intern {
+  /** 系統產生的內部識別碼，不含任何個人資訊 */
   id: string
-  code: string
   name: string
   className: string
-  university: string
-  /** 本人同意在免登入的簽到頁公開姓名與班級；未同意者由主任補登 */
-  publicConsent: boolean
-  /** 聯絡資料僅限主任讀取，不可出現在公開介面 */
-  phone?: string
-  email?: string
-  /** 列入點名的起訖日（含 rosterSince，不含 inactiveSince） */
-  rosterSince: DateString
+  /** 啟用狀態以起訖日表示（含 activeFrom，不含 inactiveSince），過去日期的應到人數才會正確 */
+  activeFrom: DateString
   inactiveSince?: DateString
 }
 
-/** 未提供（undefined）的欄位在更新時保留原值 */
 export interface InternDraft {
-  code: string
   name: string
   className: string
-  university?: string
-  phone?: string
-  email?: string
-  publicConsent?: boolean
 }
 
 export interface AttendanceRecord {
+  /** 自助簽到時沿用請求編號，中斷後重送不會重複簽到 */
   id: string
   internId: string
   date: DateString
   status: RecordedStatus
-  /** 正式環境必須由伺服器產生 */
+  /** 只有自助簽到才有，正式環境必須由伺服器產生 */
   checkInAt?: string
-  /** 簽到憑證編號，由後端產生 */
-  receiptCode?: string
-  /** 用戶端請求編號；網路中斷後重送同一編號不會重複簽到 */
-  requestId?: string
-  note?: string
+  source: 'self' | 'manual'
+  createdAt: string
+  updatedAt: string
 }
 
 /** 主任可指定的結果；missing 代表刪除紀錄，回到未簽到 */
 export type AdjustedStatus = AttendanceStatus
 
+/** 不存姓名，只存內部識別碼。名冊刪除後，這些紀錄即無法對應到個人 */
 export interface AuditEntry {
   id: string
   at: string
   actor: string
-  /** 已整理成可閱讀的說明，例如「陳柏睿 3/24 未簽到改為請假」 */
-  summary: string
+  internId?: string
+  /** 被修改的出勤日期 */
+  date?: DateString
+  /** 修改項目，例如「未簽到改為請假」 */
+  item: string
   reason?: string
 }
 
-export type ContactResult = 'waiting' | 'no_answer' | 'replied'
-
-export interface ContactLog {
-  internId: string
-  date: DateString
-  at: string
-  result: ContactResult
-  note?: string
-}
-
-/** 主任對某人某日的行政備註，與出勤狀態無關，不出現在公開端 */
-export interface AdminNote {
-  internId: string
-  date: DateString
-  text: string
-}
-
-/** 每日結案；結案後若再修正出勤，該日會自動重新開啟 */
+/** 每日結案；結案後該日出勤有變動，會自動重新開啟 */
 export interface DayClosure {
   date: DateString
   closedAt: string
-  note?: string
   /** 結案當下經主任確認知悉、但仍未簽到的人數 */
   unresolved: number
 }
@@ -95,17 +69,21 @@ export interface Settings {
   endDate: DateString
   holidays: DateString[]
   makeupDays: DateString[]
-  opensAt: TimeString
-  closesAt: TimeString
+}
+
+export interface Retention {
+  /** 是否在簽到頁提供姓名選單。實習結束後不論設定為何都不提供 */
+  rosterPublic: boolean
+  /** 封存後出勤、名冊與設定皆為唯讀 */
+  archivedAt?: string
 }
 
 export interface Snapshot {
   interns: Intern[]
   records: AttendanceRecord[]
-  contactLogs: ContactLog[]
-  notes: AdminNote[]
   closures: DayClosure[]
   /** 由新到舊 */
   audit: AuditEntry[]
   settings: Settings
+  retention: Retention
 }

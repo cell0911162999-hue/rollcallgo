@@ -1,7 +1,6 @@
-import { ChevronLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Badge, DaySteps, Quote } from '../components/JourneyParts'
+import { InstallHint } from '../components/InstallHint'
 import { PublicShell } from '../components/PublicShell'
 import { BADGES, dayLabel, earnedBadges, journeyState, QUOTES, quoteFor, type JourneyState } from '../domain/journey'
 import { dateRange, formatShortDate, toDateString, weekday } from '../domain/time'
@@ -44,7 +43,6 @@ export function JourneyPage() {
   return (
     <PublicShell>
       <main className="journey">
-        <Link className="back-link" to="/"><ChevronLeft size={20} aria-hidden />返回簽到</Link>
         {state.finished && (
           <section className="finale" aria-labelledby="finale-title">
             <p lang="en">Mission Complete</p>
@@ -92,15 +90,15 @@ export function JourneyPage() {
             {BADGES.map((b) => <li key={b.id}><Badge badge={b} earned={earned.has(b.id)} /></li>)}
           </ul>
           <p className="hint">
-            徽章只存在這台裝置，依簽到成功時留下的本機紀念計算，與正式出勤紀錄無關。清除瀏覽器資料或換手機後會重新開始。請假不影響任何徽章。
+            只存在這台裝置，與正式出勤紀錄無關，請假不影響。
           </p>
         </section>
 
-        <div className="demo-tool">
-          <button type="button" className="button secondary" aria-pressed={preview} onClick={() => { setPreview(!preview); window.scrollTo(0, 0) }}>
-            {preview ? '結束預覽' : '預覽實習結束畫面'}
+        <InstallHint />
+        <div>
+          <button type="button" className="text-button" aria-pressed={preview} onClick={() => { setPreview(!preview); window.scrollTo(0, 0) }}>
+            原型：{preview ? '結束預覽' : '預覽實習結束畫面'}
           </button>
-          <p className="hint">原型工具，不會新增紀念或出勤紀錄。</p>
         </div>
       </main>
     </PublicShell>

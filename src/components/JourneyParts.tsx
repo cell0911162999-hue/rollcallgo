@@ -14,7 +14,7 @@ export function Badge({ badge, earned }: { badge: (typeof BADGES)[number]; earne
   const Icon = ICONS[badge.id]
   return (
     <div className={earned ? 'keepsake earned' : 'keepsake'}>
-      <span className="keepsake-icon"><Icon size={26} aria-hidden /></span>
+      <Icon size={24} aria-hidden />
       <p><strong lang="en">{badge.name}</strong><span>{badge.zh}</span></p>
       <small>{earned ? '已獲得' : badge.rule}</small>
     </div>

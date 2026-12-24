@@ -1,4 +1,4 @@
-import { dateRange, taipeiDate, toDateString, weekday } from './time'
+import { dateRange, toDateString, weekday } from './time'
 import type {
   AttendanceRecord, AttendanceStatus, DateString, Intern, Settings, Snapshot,
 } from './types'
@@ -11,7 +11,14 @@ export const STATUS_LABEL: Record<AttendanceStatus, string> = {
 }
 
 export const STATUSES: AttendanceStatus[] = ['present', 'missing', 'leave', 'absent']
-export const MAX_REASON = 200
+
+/** 修改原因只能從這裡選，不提供自由填寫，避免寫入病名等敏感資訊。須與資料庫的清單一致 */
+export const REASONS: Record<AttendanceStatus, string[]> = {
+  present: ['現場確認已到校', '手機或網路問題', '其他行政原因'],
+  leave: ['已完成請假手續', '已通知請假', '其他行政原因'],
+  absent: ['確認未到校', '無法確認到校', '其他行政原因'],
+  missing: ['登記錯誤', '其他行政原因'],
+}
 
 export interface AttendanceRow {
   date: DateString
@@ -33,8 +40,8 @@ export function isInternshipDay(date: DateString, s: Settings): boolean {
   return day !== 0 && day !== 6 && !s.holidays.includes(date)
 }
 
-export function isOnRoster(intern: Intern, date: DateString): boolean {
-  return intern.rosterSince <= date && (!intern.inactiveSince || date < intern.inactiveSince)
+export function isActive(intern: Intern, date: DateString): boolean {
+  return intern.activeFrom <= date && (!intern.inactiveSince || date < intern.inactiveSince)
 }
 
 /** 整個實習期間的實習日，含區間外的補課日 */
@@ -42,13 +49,10 @@ export function internshipDays(s: Settings): DateString[] {
   return [...new Set([...dateRange(s.startDate, s.endDate), ...s.makeupDays])].filter((d) => isInternshipDay(d, s)).sort()
 }
 
-export type WindowState = 'not_internship_day' | 'before' | 'open' | 'closed'
-
-export function windowState(now: Date, s: Settings): WindowState {
-  const date = toDateString(now)
-  if (!isInternshipDay(date, s)) return 'not_internship_day'
-  if (now < taipeiDate(date, s.opensAt)) return 'before'
-  return now <= taipeiDate(date, s.closesAt) ? 'open' : 'closed'
+/** 最後一個實習日已過 */
+export function hasEnded(date: DateString, days: DateString[]): boolean {
+  const last = days.at(-1)
+  return !!last && date > last
 }
 
 /** 產生指定區間的出勤列，未來的日期與非實習日不列入 */
@@ -66,7 +70,7 @@ export function buildRows(
     .flatMap((date) =>
       data.interns.flatMap((intern) => {
         const record = byKey.get(`${intern.id}|${date}`)
-        if (!record && !isOnRoster(intern, date)) return []
+        if (!record && !isActive(intern, date)) return []
         return [{ date, intern, record, status: record?.status ?? 'missing' }]
       }),
     )
@@ -75,7 +79,7 @@ export function buildRows(
 export const countStatus = (rows: AttendanceRow[], status: AttendanceStatus) =>
   rows.filter((r) => r.status === status).length
 
-/** 依班級分組；未簽到人數多的班級最前。班內未簽到者在前，其餘依編號排列 */
+/** 依班級分組；未簽到人數多的班級最前。班內未簽到者在前，其餘依姓名排列 */
 export function groupByClass(rows: AttendanceRow[]): ClassGroup[] {
   const map = new Map<string, AttendanceRow[]>()
   for (const row of rows) map.set(row.intern.className, [...(map.get(row.intern.className) ?? []), row])
@@ -84,18 +88,10 @@ export function groupByClass(rows: AttendanceRow[]): ClassGroup[] {
       className,
       rows: list.toSorted((a, b) =>
         Number(b.status === 'missing') - Number(a.status === 'missing') ||
-        a.intern.code.localeCompare(b.intern.code, 'en', { numeric: true })),
+        a.intern.name.localeCompare(b.intern.name, 'zh-TW')),
       missing: countStatus(list, 'missing'),
     }))
     .sort((a, b) => b.missing - a.missing || a.className.localeCompare(b.className, 'en', { numeric: true }))
-}
-
-export type ClassState = 'incomplete' | 'all_present' | 'complete'
-
-/** 有人請假或缺席但已無人未簽到時為 complete，不稱為全員到齊 */
-export function classState(rows: AttendanceRow[]): ClassState {
-  if (rows.some((r) => r.status === 'missing')) return 'incomplete'
-  return rows.every((r) => r.status === 'present') ? 'all_present' : 'complete'
 }
 
 export interface InternSummary {
@@ -123,8 +119,6 @@ export function validateSettings(s: Settings): string[] {
   if (!s.schoolName.trim()) errors.push('請填寫學校名稱')
   if (!s.startDate || !s.endDate) errors.push('請填寫實習開始與結束日期')
   else if (s.startDate > s.endDate) errors.push('結束日期不可早於開始日期')
-  if (!s.opensAt || !s.closesAt) errors.push('請填寫開放簽到與簽到截止時間')
-  else if (s.opensAt >= s.closesAt) errors.push('簽到截止時間須晚於開放簽到時間')
   if (s.holidays.some((d) => s.makeupDays.includes(d))) errors.push('同一天不可同時為停課日與補課日')
   return errors
 }

@@ -16,7 +16,8 @@ School: Taipei Municipal Minzu Elementary School (configurable).
 
 ## Roles
 - Intern: check in without an account (select class and name). No access to attendance history.
-- Director: sign in with a separate administrator account; manage classes, roster, contacts, attendance, schedules, and reports
+- Director: sign in with a separate administrator account; manage classes, roster, attendance, schedules, reports,
+  and data retention
 
 ## Requirements
 1. Group interns by assigned classroom, e.g. Class 101.
@@ -26,15 +27,32 @@ School: Taipei Municipal Minzu Elementary School (configurable).
 5. Support Excel roster import with validation.
 6. Allow configurable internship dates, holidays, and make-up days.
 7. Require authentication for all director functions and enforce database RLS.
-8. Only directors may access full contact information.
+8. Collect no contact information. Interns already have separate contact channels.
 9. Use server-generated timestamps, not client timestamps.
 10. Record attendance changes in an audit log.
 11. Do not collect location. Check-in requires no GPS.
 12. Never present a check-in as proof of identity or physical presence.
-13. Store no real student information in source code.
+13. Store no real student information in source code, static files, or public test output.
 14. Never commit passwords, service-role keys, or secrets.
 15. Implement secure server-side operations for sensitive writes.
 16. Use sample records only until real-data access has been reviewed.
+
+## Privacy by Design and Data Minimization
+RollCall GO! has no contact-management function. This replaces every earlier contact feature. Do not reintroduce them.
+- Never collect phone numbers, LINE IDs, emails, student numbers, photos, addresses, universities, location,
+  device fingerprints, emergency contacts, or detailed leave reasons. Add no ads, analytics, or trackers.
+- Roster fields: system-generated id, name, class, active status (stored as a from/until date pair so that
+  past expected headcounts stay correct). Nothing else.
+- Attendance fields: id, intern id, date, check-in time, status, source (self or manual), created/updated time.
+- Change reasons are picked from a fixed list, never free text, so sensitive details cannot be entered.
+- Audit entries keep operator, time, item, and reason, with the internal id only. Never store names in the audit log.
+- The Excel template has exactly two columns: 實習班級 and 姓名. Ignore all other columns; never read, send, or store them.
+- Reports contain no data beyond the fields above.
+- After the internship ends: check-in and the public name list stop automatically. The director can export, archive
+  (read-only, reversible), and then delete. Deletion requires archiving, a backup confirmation, and typed confirmation.
+- Never set an automatic deletion date. The director decides the retention period.
+- Never remove data or columns from a live database without the director's explicit approval.
+  Follow docs/data-minimization-migration.md.
 
 ## Intern Check-in (No Login)
 Trust-based attendance; ease of use comes first. This replaces all earlier Google OAuth,
@@ -44,16 +62,35 @@ personal account, and sign-in code designs. Do not reintroduce them.
 - The browser may remember the last selected class and name. Treat it as a convenience only,
   never as a verified identity.
 - No GPS or location permission. This replaces the earlier geofencing design. Do not reintroduce it.
-- The backend validates the internship date and check-in window, and records server time.
-- Default cutoff is 07:30 (director-adjustable). Self check-in closes at the cutoff.
+- The backend validates the internship date and records server time.
+- Check-in is open all day on internship days. There is no opening time and no daily cutoff.
+  This replaces the earlier 07:30 cutoff. Do not reintroduce it.
 - There is no "late" status. Statuses are: checked in, not checked in, leave, and absent.
   Absent is only ever set by the director, never inferred.
 - Allow one official check-in record per person per day.
-- After check-in, show a success message and the time of that check-in only.
+- After check-in, switch to a completion screen: check icon, 簽到成功, time and name, Day XX / 15,
+  segmented progress, and the daily bilingual quote.
 - Do not offer attendance history or reveal anyone's existing status on the public side.
 - Keep daily check-in to the fewest possible steps; a returning user should need one tap.
 - Show distinct states for loading, sending, success, and network failure.
 - Show success only after the server confirms. Retries must be idempotent and never create duplicates.
+
+## Radical Simplicity (UI Standard)
+Every element needs a clear function. If removing it does not hurt operation, understanding, or safety, remove it.
+Use progressive disclosure: show the primary task first and reveal details on demand.
+- Intern home has one task, checking in. Show only: brand name, date, time (to the minute), name, class,
+  a quiet 變更身分 link, the 我到校了 button, and the privacy notice link. Class and name menus appear only on first use.
+  No subtitle, greeting, instructions, progress card, quote, badges, or decorative icons there.
+- Director home has one task, knowing attendance. Show date, large checked-in and not-checked-in numbers, a thin
+  progress bar, expected count and completion rate, and class rows sorted by missing count. Names appear when a class
+  is opened. Show leave and absent counts only when non-zero.
+- Manual entry, leave, absence, and change history live in the per-person sheet.
+- Bottom navigation: 總覽, 名冊, 紀錄. Settings open from the gear icon at the top right.
+- Colors: primary #164E63, background #FAFAF9, text #202C2D, secondary text #64748B, checked in #16803C,
+  not checked in #C62828, leave #2563EB, absent #64748B.
+- System fonts, 8px spacing, generous whitespace, moderate radius. No gradients, glass effects, heavy shadows,
+  decorative illustrations, nested cards, or excess borders and colored tags.
+- Never trade away contrast, touch target size, or the prototype label.
 
 ## Mobile-first (Core Standard)
 Phones are the primary device for both interns and the director. The director must be able to run
@@ -65,9 +102,8 @@ daily attendance entirely from a phone.
 - Verify at 320, 375, 390, 393, 414, 430, 768, 1024, and 1440 CSS px with no unnecessary horizontal scroll.
 - Touch targets are at least 44x44 CSS px; the main check-in button is 56-64 px tall.
 - Form text is at least 16 px. Never disable user zoom. Never depend on hover.
-- Intern check-in fits one phone screen without scrolling. Returning users see only a greeting and
-  the main button above the fold.
-- Director: sticky attendance counters, collapsible class cards (incomplete classes first and expanded),
+- Intern check-in fits one phone screen without scrolling.
+- Director: sticky attendance counters, collapsible class rows (incomplete classes first),
   bottom sheet for per-person actions, bottom navigation (side navigation on desktop).
 - Live updates must not reorder, collapse, or interrupt what the director is doing.
 - Status colors: checked in green, not checked in red, leave blue, absent grey. Always pair color with
@@ -89,8 +125,9 @@ daily attendance entirely from a phone.
   P2: gamification and commemorative features.
 
 ## Public Data and Anonymous Access
-- Expose only consented names, class, and the minimum identifier needed to check in.
-- Never expose phone, email, or attendance records publicly.
+- Expose only name, class, and the minimum identifier needed to check in, and only while the director has the
+  public name list switched on. It is off by default in the database; obtain consent before enabling it.
+- Never expose attendance records, change history, or reasons publicly.
 - Anonymous users must not read, insert, update, or delete table rows directly.
 - Handle anonymous check-in through a restricted backend function with input validation,
   rate limiting, and duplicate prevention.

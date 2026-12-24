@@ -11,27 +11,22 @@ $$;
 alter table public.app_environment enable row level security;
 alter table public.settings enable row level security;
 alter table public.interns enable row level security;
-alter table public.intern_contacts enable row level security;
 alter table public.directors enable row level security;
 alter table public.attendance_records enable row level security;
-alter table public.contact_logs enable row level security;
-alter table public.admin_notes enable row level security;
 alter table public.day_closures enable row level security;
 alter table public.audit_log enable row level security;
 
 -- Supabase 預設會把 public 的資料表權限授予 anon 與 authenticated，先全部收回
-revoke all on public.app_environment, public.settings, public.interns, public.intern_contacts,
-  public.directors, public.attendance_records, public.contact_logs,
-  public.admin_notes, public.day_closures, public.audit_log from public, anon, authenticated;
-grant select on public.app_environment, public.settings, public.interns, public.intern_contacts,
-  public.directors, public.attendance_records, public.contact_logs,
-  public.admin_notes, public.day_closures, public.audit_log to authenticated;
+revoke all on public.app_environment, public.settings, public.interns, public.directors,
+  public.attendance_records, public.day_closures, public.audit_log from public, anon, authenticated;
+grant select on public.app_environment, public.settings, public.interns, public.directors,
+  public.attendance_records, public.day_closures, public.audit_log to authenticated;
 
 do $$
 declare t text;
 begin
-  foreach t in array array['app_environment', 'settings', 'interns', 'intern_contacts', 'directors',
-                           'attendance_records', 'contact_logs', 'admin_notes', 'day_closures', 'audit_log'] loop
+  foreach t in array array['app_environment', 'settings', 'interns', 'directors',
+                           'attendance_records', 'day_closures', 'audit_log'] loop
     execute format('create policy director_read on public.%I for select to authenticated using ((select private.is_director()))', t);
   end loop;
 end $$;
@@ -41,38 +36,36 @@ end $$;
 create function private.write_audit() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_old jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
-  v_new jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) end;
-  v_row jsonb := coalesce(v_new, v_old);
+  v_old jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) else '{}' end;
+  v_new jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) else '{}' end;
+  v_row jsonb := case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end;
+  v_changes jsonb;
 begin
-  if tg_op = 'UPDATE' and v_old = v_new then return null; end if;
-  insert into public.audit_log (actor, action, table_name, row_id, intern_id, old_data, new_data, reason)
+  -- 整批刪除實習資料時只留一筆彙總，不逐筆複製被刪除的內容
+  if current_setting('app.purge', true) = 'on' then return null; end if;
+  select coalesce(jsonb_object_agg(k, case when k = 'name' then '"已變更"'::jsonb
+    else jsonb_build_array(v_old -> k, v_new -> k) end), '{}') into v_changes
+  from (select jsonb_object_keys(v_old || v_new) as k) keys
+  where k not in ('id', 'intern_id', 'singleton', 'created_at', 'updated_at')
+    and v_old -> k is distinct from v_new -> k;
+  if tg_op = 'UPDATE' and v_changes = '{}' then return null; end if;
+  insert into public.audit_log (actor, action, table_name, intern_id, date, changes, reason)
   values (
     auth.uid(), lower(tg_op), tg_table_name,
-    coalesce(v_row ->> 'id', v_row ->> 'user_id', v_row ->> 'intern_id', v_row ->> 'date'),
     case when tg_table_name = 'interns' then (v_row ->> 'id')::uuid else (v_row ->> 'intern_id')::uuid end,
-    -- 聯絡資料只記錄「有變更」，不把手機與信箱複製進稽核表
-    case when tg_table_name <> 'intern_contacts' then v_old end,
-    case when tg_table_name <> 'intern_contacts' then v_new end,
-    nullif(current_setting('app.reason', true), '')
+    (v_row ->> 'date')::date, v_changes, nullif(current_setting('app.reason', true), '')
   );
   return null;
 end $$;
 
-create trigger audit after insert or update or delete on public.attendance_records
-  for each row execute function private.write_audit();
-create trigger audit after insert or update or delete on public.interns
-  for each row execute function private.write_audit();
-create trigger audit after insert or update or delete on public.intern_contacts
-  for each row execute function private.write_audit();
-create trigger audit after insert or update or delete on public.directors
-  for each row execute function private.write_audit();
-create trigger audit after insert or update or delete on public.admin_notes
-  for each row execute function private.write_audit();
-create trigger audit after insert or update or delete on public.day_closures
-  for each row execute function private.write_audit();
-create trigger audit after insert or update or delete on public.settings
-  for each row execute function private.write_audit();
+do $$
+declare t text;
+begin
+  foreach t in array array['attendance_records', 'interns', 'directors', 'day_closures', 'settings'] loop
+    execute format('create trigger audit after insert or update or delete on public.%I
+      for each row execute function private.write_audit()', t);
+  end loop;
+end $$;
 
 create function private.reject_audit_change() returns trigger
 language plpgsql set search_path = '' as $$

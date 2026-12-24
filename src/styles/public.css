@@ -1,87 +1,75 @@
-/* 免登入簽到。手機直向一個畫面內完成，不需捲動 */
-.check-in { display: grid; max-width: 440px; margin: 0 auto; padding: 0 calc(20px + var(--safe-r)) calc(28px + var(--safe-b)) calc(20px + var(--safe-l)); }
-.check-in > * { min-width: 0; }
-.clock { padding: 10px 0 16px; text-align: center; color: var(--muted); }
-.clock-time { font-size: 2.75rem; line-height: 1.25; font-weight: 700; color: var(--teal); }
-.check-in-form { display: grid; gap: 12px; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.check-in-form > .hint { text-align: center; }
-.hello { text-align: center; color: var(--muted); }
-.hello [lang='en'] { color: var(--teal); font-size: 1.0625rem; }
-.hello h1 { font-size: 1.375rem; color: var(--text); overflow-wrap: anywhere; }
-.check-in-form .field { gap: 2px; }
-.check-in-form .field select { min-height: 48px; font-size: 1.0625rem; }
-.journey-card { display: grid; gap: 16px; padding-top: 18px; }
-.journey-card a { display: grid; gap: 4px; color: var(--teal); text-decoration: none; }
-.journey-card a strong { font-size: 1.375rem; }
-.journey-card .quote { text-align: center; }
-.day-steps { display: flex; gap: 4px; margin-top: 6px; }
-.day-steps i { flex: 1; height: 6px; border-radius: 3px; background: var(--step-off); }
-.day-steps .on { background: var(--teal); }
-.scenario { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.scenario legend { float: left; grid-column: 1 / -1; font-size: 0.875rem; }
-.scenario label span { padding: 0 4px; }
-@media (max-width: 350px), (max-height: 600px) {
-  .clock { padding: 0 0 6px; line-height: 1.4; }
-  .clock-time { font-size: 2rem; }
-  .check-in-form { gap: 8px; padding-block: 8px; }
-}
-@media (orientation: landscape) and (max-height: 480px) {
-  .check-in { max-width: 860px; }
-  .check-in-main { display: grid; grid-template-columns: 1fr 1.6fr; gap: 28px; align-items: center; }
-  .check-in-form { grid-template-columns: 1fr 1fr; border-top: 0; }
-  .check-in-form > :not(.field) { grid-column: 1 / -1; }
-  .receipt .button { margin: 0; }
-}
+/* 免登入頁面。品牌在上、主要任務在中、頁尾在下，手機直向不需捲動 */
+.public { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding: var(--safe-t) calc(24px + var(--safe-r)) var(--safe-b) calc(24px + var(--safe-l)); }
+.public > main { width: 100%; max-width: 400px; margin: auto; }
+.brand { display: grid; justify-items: center; padding-top: 8px; }
+.brand a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--teal); font-weight: 600; text-decoration: none; }
+.public-footer { display: flex; justify-content: center; gap: 16px; padding: 8px 0; }
 
-.receipt { display: grid; justify-items: center; gap: 4px; padding: 28px 20px 20px; margin: 10px 0 20px; text-align: center; border-radius: 20px; background: var(--present-bg); }
-.receipt h1 { font-size: 1.5rem; color: var(--present); }
-.receipt:focus, .outcome:focus { outline: none; }
-.receipt-icon { color: var(--present); animation: settle 0.45s ease-out; }
-.receipt-time { font-size: 3rem; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
-.receipt-who { display: flex; align-items: baseline; gap: 10px; }
-.receipt-who strong { font-size: 1.25rem; }
-.receipt .button { margin-top: 12px; }
-.voucher { color: var(--muted); }
-.voucher-code { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
-@keyframes settle { from { opacity: 0; transform: scale(0.7); } }
-@media (max-height: 480px) { .receipt { padding-block: 10px; margin-top: 0; gap: 0; } .receipt-icon { width: 32px; height: 32px; } .receipt-time { font-size: 2.25rem; } }
-.outcome { display: grid; gap: 8px; padding: 16px; border-radius: 16px; background: var(--warn-bg); color: var(--warn); }
-.check-in > .quote { margin-bottom: 20px; text-align: center; }
-.check-in > .new-badges { margin-bottom: 16px; }
-.check-in > .button { text-decoration: none; margin-bottom: 6px; }
+.check-in { display: grid; gap: 40px; padding: 16px 0 40px; text-align: center; }
+.clock { color: var(--muted); }
+.clock-time { font-size: 4.5rem; line-height: 1.1; font-weight: 300; letter-spacing: -0.02em; color: var(--text); }
+.who h1:not(.sr-only) { font-size: 1.75rem; overflow-wrap: anywhere; }
+.who p { color: var(--muted); }
+.who .text-button { margin-left: 8px; font-size: 1rem; text-decoration: underline; text-underline-offset: 4px; }
+.pickers { display: grid; gap: 8px; }
+.pickers select { min-height: 56px; }
+.check-in-error { padding-top: 16px; color: var(--warn); }
+.closed { padding: 16px 0; color: var(--muted); }
+.outcome { display: grid; gap: 8px; color: var(--warn); }
+.outcome:focus { outline: none; }
+.outcome .button { margin-top: 8px; }
+
+.receipt { display: grid; justify-items: center; padding: 16px 0 40px; text-align: center; }
+.receipt-icon { color: var(--present); }
+.receipt h1 { margin-top: 16px; color: var(--present); }
+.receipt-who { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 16px; margin-top: 8px; font-size: 1.25rem; }
+.receipt-journey { display: grid; gap: 8px; align-content: center; min-height: 44px; width: 100%; margin: 40px 0 8px; color: var(--teal); font-weight: 600; text-decoration: none; }
+.receipt .quote { margin-top: 32px; }
+.day-steps { display: flex; gap: 4px; }
+.day-steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.day-steps .on { background: var(--teal); }
+.quote [lang='en'] { font-size: 1.0625rem; }
+.quote p:last-child { color: var(--muted); }
+
+@media (max-height: 600px) {
+  .check-in { gap: 24px; padding-bottom: 16px; }
+  .clock-time { font-size: 3.5rem; }
+  .receipt-journey { margin-top: 24px; }
+  .receipt .quote { margin-top: 24px; }
+}
+/* 手機橫向：時間與簽到並排 */
+@media (orientation: landscape) and (max-height: 480px) {
+  .public > main.check-in { grid-template-columns: 1fr 1fr; gap: 16px 40px; align-items: center; max-width: 720px; padding: 0; }
+  .check-in .clock { grid-row: 1 / span 2; }
+  .check-in .pickers { grid-template-columns: 1fr 1fr; }
+  .brand { padding-top: 0; }
+  .receipt { padding: 0; }
+  .receipt-icon { width: 40px; height: 40px; }
+  .receipt h1 { margin-top: 0; }
+  .receipt-journey, .receipt .quote { margin-top: 8px; }
+}
 
 /* 實習旅程 */
-.back-link { display: inline-flex; align-items: center; gap: 4px; justify-self: start; min-height: 44px; margin: 0 0 -12px -6px; color: var(--teal); text-decoration: none; }
-.journey { display: grid; gap: 28px; max-width: 640px; margin: 0 auto; padding: 0 calc(16px + var(--safe-r)) 48px calc(16px + var(--safe-l)); }
+.public > main.journey { display: grid; gap: 40px; max-width: 560px; margin-top: 24px; }
 .journey > * { min-width: 0; }
-.journey-title { font-size: 1.625rem; line-height: 1.3; color: var(--teal); }
-.journey-day { font-size: 1.125rem; font-weight: 600; }
-.journey .day-steps { margin: 0 0 18px; }
-.journey-weeks, .journey-weeks ol { margin: 0; padding: 0; list-style: none; }
-.journey-weeks > li { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 8px; padding: 4px 0; }
-.journey-weeks > li > span { font-size: 0.875rem; color: var(--muted); }
-.journey-weeks ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-.journey-weeks ol li { padding: 8px 0; text-align: center; font-size: 0.9375rem; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface); border: 0; border-radius: 8px; }
-.journey-weeks ol .passed { background: var(--mint-soft); border-color: transparent; color: var(--teal); }
-.journey-weeks ol .current { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 700; }
-.journey .hint { margin-top: 10px; }
-.quote { margin: 0; }
-.quote blockquote { margin: 0; }
-.quote [lang='en'] { font-size: 1.0625rem; line-height: 1.45; font-style: italic; }
-.quote p:last-child { font-size: 0.9375rem; color: var(--muted); }
-.keepsakes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-.keepsakes li { display: grid; }
-.keepsake { display: grid; align-content: start; gap: 6px; padding: 14px; background: transparent; border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); }
-.keepsake.earned { background: var(--surface); border: 1px solid var(--line); color: var(--text); }
-.keepsake-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--line); color: var(--muted); }
-.earned .keepsake-icon { background: var(--teal); color: var(--mint); }
-.keepsake p { display: grid; line-height: 1.4; }
-.keepsake small { font-size: 0.875rem; }
-.new-badges { display: grid; gap: 10px; }
-.finale { display: grid; gap: 14px; padding: 32px 24px; background: var(--teal); color: #fff; border-radius: 20px; }
-.finale > [lang='en'] { color: var(--mint); font-weight: 600; font-size: 1.125rem; }
+.journey-title { font-size: 1.5rem; }
+.journey-day { color: var(--muted); }
+.journey-weeks { margin: 24px 0 8px; }
+.journey-weeks > li { display: grid; grid-template-columns: 56px 1fr; align-items: center; padding: 4px 0; font-size: 0.875rem; color: var(--muted); }
+.journey-weeks ol { display: grid; grid-template-columns: repeat(5, 1fr); }
+.journey-weeks ol li { padding: 8px 0; text-align: center; font-variant-numeric: tabular-nums; border-radius: 8px; }
+.journey-weeks ol .passed { color: var(--text); }
+.journey-weeks ol .current { background: var(--teal); color: #fff; font-weight: 600; }
+.keepsakes { margin: 8px 0; }
+.keepsake { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 16px; min-height: 56px; padding: 8px 0; color: var(--muted); }
+.keepsake.earned { color: var(--teal); }
+.keepsake p { display: grid; }
+.keepsake small { max-width: 11em; text-align: right; color: var(--muted); }
+.finale { display: grid; gap: 16px; }
+.finale > [lang='en'] { color: var(--teal); }
 .finale h1 { font-size: 2.25rem; }
-.finale .quote p { color: #fff; }
-.finale-school { font-weight: 600; }
-.finale-note { font-size: 0.875rem; color: #d5e8ed; }
+.finale-note { font-size: 0.875rem; color: var(--muted); }
 
+/* 登入 */
+.login { padding: 16px 0 40px; }
+.login-form { display: grid; gap: 16px; }
