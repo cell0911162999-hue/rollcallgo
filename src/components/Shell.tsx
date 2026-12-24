@@ -1,17 +1,20 @@
-import { LogOut, type LucideIcon } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router-dom'
+import type { LucideIcon } from 'lucide-react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useApp } from '../state/AppState'
-import { Brand } from './Brand'
-import { ModeSwitch, OfficialModeNotice } from './Mode'
+import { OfficialModeNotice } from './OfficialModeNotice'
+import { TopBar } from './TopBar'
 
 export interface NavItem {
   to: string
+  /** 導覽列短名 */
   label: string
+  title: string
   icon: LucideIcon
 }
 
 export function Shell({ nav }: { nav: NavItem[] }) {
-  const { signOut, mode } = useApp()
+  const { mode } = useApp()
+  const { pathname } = useLocation()
   return (
     <div className="shell">
       <a className="skip-link" href="#main" onClick={(e) => {
@@ -19,19 +22,11 @@ export function Shell({ nav }: { nav: NavItem[] }) {
         e.preventDefault()
         document.getElementById('main')?.focus()
       }}>跳到主要內容</a>
-      <header className="topbar">
-        <Brand />
-        <div className="topbar-actions">
-          <ModeSwitch />
-          <button type="button" className="icon-button on-dark" onClick={signOut} aria-label="登出" title="登出">
-            <LogOut size={20} aria-hidden />
-          </button>
-        </div>
-      </header>
+      <TopBar title={nav.find((n) => pathname.startsWith(n.to))?.title ?? '主任後台'} />
       <nav className="nav" aria-label="主選單">
-        {nav.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to}>
-            <Icon size={20} aria-hidden />
+        {nav.map(({ to, label, title, icon: Icon }) => (
+          <NavLink key={to} to={to} aria-label={title}>
+            <Icon size={22} aria-hidden />
             <span>{label}</span>
           </NavLink>
         ))}

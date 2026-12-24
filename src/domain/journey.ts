@@ -34,6 +34,9 @@ export function journeyState(days: DateString[], today: DateString, keepsakes: D
   }
 }
 
+/** 例：Day 08 / 15 */
+export const dayLabel = (day: number, total: number) => `Day ${String(day).padStart(2, '0')} / ${total}`
+
 export const earnedBadges = (s: JourneyState) => BADGES.filter((b) => s.total > 0 && b.earned(s))
 
 /** 原創語錄，非引用自他人著作 */

@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { DemoBar } from './components/DemoBar'
 import { LoadBoundary, Loading } from './components/LoadBoundary'
 import { CheckInPage } from './pages/CheckInPage'
 
@@ -10,9 +9,7 @@ const DirectorApp = lazy(() => import('./pages/director/DirectorApp').then((m) =
 
 export function App() {
   return (
-    <>
-      <DemoBar />
-      <LoadBoundary>
+    <LoadBoundary>
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<CheckInPage />} />
@@ -21,7 +18,6 @@ export function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
-      </LoadBoundary>
-    </>
+    </LoadBoundary>
   )
 }

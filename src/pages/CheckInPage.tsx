@@ -1,13 +1,11 @@
 import { CircleCheck, Copy, LoaderCircle, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ClassPlaque } from '../components/ClassPlaque'
-import { InstallHint } from '../components/InstallHint'
-import { Badge, Quote } from '../components/JourneyParts'
+import { Badge, DaySteps, Quote } from '../components/JourneyParts'
 import { PublicShell } from '../components/PublicShell'
 import { DEMO_TIME } from '../data/mock'
-import { earnedBadges, journeyState, quoteFor, type BADGES } from '../domain/journey'
-import { formatLongDate, toDateString, toTimeString, toTimeWithSeconds } from '../domain/time'
+import { dayLabel, earnedBadges, journeyState, quoteFor, type BADGES } from '../domain/journey'
+import { formatLongDate, formatMonthDay, toDateString, toTimeString } from '../domain/time'
 import { NetworkError, type CheckInReceipt, type CheckInRequest, type PublicInfo, type PublicIntern } from '../services/api'
 import { useCopy } from '../services/clipboard'
 import { demoClock } from '../services/clock'
@@ -18,11 +16,12 @@ import { useApp, useNow } from '../state/AppState'
 function windowNote(info: PublicInfo, time: string): string {
   if (!info.isInternshipDay) return '今天不是實習日，不需簽到。'
   if (time < info.opensAt) return `${info.opensAt} 開放簽到。`
-  if (time <= info.closesAt) return `請在 ${info.closesAt} 前簽到。`
+  if (time <= info.closesAt) return `簽到截止 ${info.closesAt}`
   return `今日自助簽到已於 ${info.closesAt} 截止，請洽人事主任。`
 }
 
-const greeting = (time: string) => (time < '11:00' ? '早安' : time < '18:00' ? '午安' : '晚安')
+const greeting = (time: string) =>
+  time < '11:00' ? { en: 'Good morning', zh: '早安' } : time < '18:00' ? { en: 'Good afternoon', zh: '午安' } : { en: 'Good evening', zh: '晚安' }
 
 interface Done {
   receipt: CheckInReceipt
@@ -36,9 +35,6 @@ type Phase =
   | { kind: 'sending' }
   | { kind: 'network'; request: CheckInRequest }
   | { kind: 'done'; done: Done }
-
-type Network = 'ok' | 'offline' | 'drop_response'
-const NETWORKS: [Network, string][] = [['ok', '正常'], ['offline', '中斷'], ['drop_response', '回應遺失']]
 
 export function CheckInPage() {
   const { server } = useApp()
@@ -55,7 +51,6 @@ export function CheckInPage() {
   const [internId, setInternId] = useState('')
   const [compact, setCompact] = useState(false)
   const [remember, setRemember] = useState(true)
-  const [network, setNetwork] = useState<Network>(server.demo.network)
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const inFlight = useRef(false)
   const panel = useRef<HTMLElement>(null)
@@ -148,6 +143,7 @@ export function CheckInPage() {
   const time = toTimeString(now)
   const day = info ? info.days.filter((d) => d <= today).length : 0
   const nextDay = info?.days.find((d) => d > today)
+  const hello = greeting(time)
   const quote = quoteFor(day || 1)
 
   if (phase.kind === 'done') {
@@ -163,21 +159,24 @@ export function CheckInPage() {
   return (
     <PublicShell>
       <main className="check-in">
-        <div className={returning ? 'check-in-main returning' : 'check-in-main'}>
+        <div className="check-in-main">
           <section className="clock" aria-label="目前時間">
-            <h1>{returning ? <>{greeting(time)}，{name}</> : `${info?.schoolName ?? '實習生'}簽到`}</h1>
-            <p>{formatLongDate(today)}</p>
-            <p className="clock-time" role="timer">{toTimeWithSeconds(now)}</p>
+            <p>{formatMonthDay(today)}</p>
+            <p className="clock-time" role="timer">{time}</p>
+            <p>{info ? windowNote(info, time) : '載入中'}</p>
           </section>
 
           <section className="check-in-form" aria-label="簽到">
-            {info && <p className="window-note">{windowNote(info, time)}</p>}
-            {returning ? (
-              <div className="identity">
-                <ClassPlaque name={className} />
-                <button type="button" className="button" disabled={busy} onClick={() => { setCompact(false); reset() }}>不是我，更換</button>
-              </div>
-            ) : (
+            <header className="hello">
+              <p lang="en">{hello.en}, Teacher!</p>
+              <h1>{returning ? `${name}老師，${hello.zh}！` : `${info?.schoolName ?? '實習生'}簽到`}</h1>
+              {returning && (
+                <p>
+                  {className} 班 · <button type="button" className="link-button" disabled={busy} onClick={() => { setCompact(false); reset() }}>變更身分</button>
+                </p>
+              )}
+            </header>
+            {!returning && (
               <>
                 <label className="field">
                   <span>實習班級</span>
@@ -225,42 +224,24 @@ export function CheckInPage() {
               </section>
             ) : (
               <button type="button" className="button primary xlarge" disabled={busy || loading} onClick={start}>
-                {(busy || loading) && <LoaderCircle className="spin" size={22} aria-hidden />}
-                <span aria-live="polite">{busy ? '送出中' : loading ? '載入中' : '簽到'}</span>
+                {busy || loading ? <LoaderCircle className="spin" size={24} aria-hidden /> : <CircleCheck size={24} aria-hidden />}
+                <span aria-live="polite">{busy ? '送出中' : loading ? '載入中' : '我到校了！'}</span>
               </button>
             )}
+            <p className="hint">請於抵達學校後簽到，並只為自己簽到。</p>
           </section>
         </div>
 
-        {day > 0 && info && (
-          <Link className="day-progress" to="/journey">
-            <span>實習第 {day} 天，共 {info.days.length} 天</span>
-            <progress className="journey-bar" value={day} max={info.days.length} aria-hidden />
-          </Link>
-        )}
-        <Quote {...quote} />
-        <p className="hint">簽到採信任制，請只為自己簽到。不需要登入，也不會讀取定位。找不到姓名時，請洽人事主任。</p>
-
-        <div>
-          <InstallHint />
-          <details className="disclosure demo">
-            <summary>原型工具：網路與日期</summary>
-            <div>
-              <fieldset className="scenario">
-                <legend>模擬網路</legend>
-                {NETWORKS.map(([key, label]) => (
-                  <label key={key}>
-                    <input type="radio" name="network" checked={network === key} disabled={busy} onChange={() => { setNetwork(key); server.demo.network = key }} />
-                    <span>{label}</span>
-                  </label>
-                ))}
-              </fieldset>
-              {nextDay && <button type="button" className="button secondary" onClick={() => { demoClock.set(nextDay, DEMO_TIME); reset() }}>換到下一個實習日 {DEMO_TIME}</button>}
-              <p className="hint">示範日 3/24 部分人員已有紀錄，換到下一個實習日即可全部重新測試。</p>
-            </div>
-          </details>
-        </div>
-        <Link className="director-link" to="/director">人事主任登入</Link>
+        <section className="journey-card">
+          {day > 0 && info && (
+            <Link to="/journey" aria-label={`My Teaching Journey，實習第 ${day} 天，共 ${info.days.length} 天`}>
+              <span lang="en">My Teaching Journey</span>
+              <strong lang="en">{dayLabel(day, info.days.length)}</strong>
+              <DaySteps day={day} total={info.days.length} />
+            </Link>
+          )}
+          <Quote {...quote} />
+        </section>
       </main>
     </PublicShell>
   )
@@ -280,7 +261,7 @@ function Receipt({ receipt, className, name, newBadges, quote, refer, onBack, on
         <CircleCheck className="receipt-icon" size={48} aria-hidden />
         <h1 id="receipt-title">簽到成功</h1>
         <p className="receipt-time">{toTimeString(at)}</p>
-        <p className="receipt-who"><ClassPlaque name={className} /><strong>{name}</strong></p>
+        <p className="receipt-who"><strong>{name}</strong>{className} 班</p>
         <p>{date}</p>
         <p className="voucher">憑證編號 <span className="voucher-code">{receipt.code}</span></p>
         <button

@@ -60,7 +60,7 @@ export function SettingsPage() {
 
   return (
     <form className="page settings" onSubmit={submit} noValidate>
-      <header className="page-header"><div><h1>系統設定</h1><p>套用於測試模式，重新整理後會還原。</p></div></header>
+      <header className="page-header"><div><p>套用於測試模式，重新整理後會還原。</p></div></header>
 
       <section>
         <div><h2>實習日期</h2><p>共 {days} 個實習日。週末預設不點名。</p></div>
@@ -80,11 +80,12 @@ export function SettingsPage() {
       </section>
 
       {errors.length > 0 && <ul className="error-box" role="alert">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
-      <div className="save-bar">
-        <span>{dirty ? '有尚未儲存的變更' : '設定已是最新'}</span>
-        <button type="button" className="button" disabled={!dirty} onClick={() => setForm(settings)}>捨棄變更</button>
-        <button type="submit" className="button primary" disabled={!dirty || errors.length > 0}>儲存設定</button>
-      </div>
+      {dirty ? (
+        <div className="save-bar">
+          <button type="button" className="button secondary" onClick={() => setForm(settings)}>捨棄變更</button>
+          <button type="submit" className="button primary" disabled={errors.length > 0}>儲存設定</button>
+        </div>
+      ) : <p className="hint">設定已是最新</p>}
     </form>
   )
 }

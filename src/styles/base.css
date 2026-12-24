@@ -2,19 +2,20 @@
   --teal: #164e63;
   --teal-deep: #0e3a4b;
   --mint: #99f6e4;
-  --mint-soft: #e3fbf6;
-  --bg: #f2f7f8;
+  --mint-soft: #e6f2f1;
+  --bg: #f6f9f8;
   --surface: #ffffff;
   --text: #12303c;
   --muted: #49636e;
-  --line: #d3e0e4;
-  --line-strong: #7d98a3;
+  --line: #dbe4e4;
+  --line-strong: #748c95;
+  --step-off: #d6e3e2;
   /* 出勤狀態。紅色只用於主任端尚待處理的未簽到 */
   --present: #16803c;
   --present-bg: #eaf7ee;
   --present-line: #a9dbb8;
   --missing: #c62828;
-  --missing-bg: #fdebeb;
+  --missing-bg: #fbe8e6;
   --missing-line: #f0b4b4;
   --leave: #2563eb;
   --leave-bg: #edf3ff;
@@ -28,8 +29,8 @@
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
-  --radius: 6px;
-  --nav-height: 64px;
+  --radius: 12px;
+  --nav-height: 68px;
   font-family: 'PingFang TC', 'Microsoft JhengHei UI', 'Microsoft JhengHei', 'Noto Sans TC', 'Noto Sans CJK TC', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -54,10 +55,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button, summary, a, label { touch-action: manipulation; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
-table, time, input, .clock-time, .person-time, .record-time, .plaque-number { font-variant-numeric: tabular-nums; }
+table, time, input, .clock-time, .person-time, .record-time { font-variant-numeric: tabular-nums; }
 
 :focus-visible { outline: 3px solid #0891b2; outline-offset: 2px; }
-.topbar :focus-visible, .demo-bar :focus-visible, .login-intro :focus-visible { outline-color: var(--mint); }
 main:focus { outline: none; }
 
 .sr-only {

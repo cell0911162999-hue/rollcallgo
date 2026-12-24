@@ -1,7 +1,7 @@
 import { FlaskConical } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Brand } from '../../components/Brand'
+import { PublicShell } from '../../components/PublicShell'
 import { useApp } from '../../state/AppState'
 
 export function LoginPage() {
@@ -33,14 +33,10 @@ export function LoginPage() {
   }
 
   return (
+    <PublicShell>
     <main className="login">
-      <section className="login-intro">
-        <Brand />
-        <h1>人事主任<br />管理端</h1>
-        <p>實習生簽到不需登入，<Link to="/">前往簽到頁</Link></p>
-      </section>
       <form className="login-form" onSubmit={submit} noValidate>
-        <h2>登入</h2>
+        <h1>人事主任登入</h1>
         {error && <p className="error-box" role="alert">{error}</p>}
         <label className="field">
           <span>管理員帳號</span>
@@ -56,6 +52,8 @@ export function LoginPage() {
           <p className="hint">原型工具。密碼每次隨機產生，只存在這個分頁。請勿輸入真實密碼。</p>
         </div>
       </form>
+      <p>實習生簽到不需登入，<Link to="/">前往簽到頁</Link></p>
     </main>
+    </PublicShell>
   )
 }

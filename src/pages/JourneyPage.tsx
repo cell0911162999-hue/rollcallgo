@@ -1,7 +1,9 @@
+import { ChevronLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Badge, Quote } from '../components/JourneyParts'
+import { Link } from 'react-router-dom'
+import { Badge, DaySteps, Quote } from '../components/JourneyParts'
 import { PublicShell } from '../components/PublicShell'
-import { BADGES, earnedBadges, journeyState, QUOTES, quoteFor, type JourneyState } from '../domain/journey'
+import { BADGES, dayLabel, earnedBadges, journeyState, QUOTES, quoteFor, type JourneyState } from '../domain/journey'
 import { dateRange, formatShortDate, toDateString, weekday } from '../domain/time'
 import type { PublicInfo } from '../services/api'
 import { journeyKeepsakes, lastSelection } from '../services/deviceStorage'
@@ -42,6 +44,7 @@ export function JourneyPage() {
   return (
     <PublicShell>
       <main className="journey">
+        <Link className="back-link" to="/"><ChevronLeft size={20} aria-hidden />返回簽到</Link>
         {state.finished && (
           <section className="finale" aria-labelledby="finale-title">
             <p lang="en">Mission Complete</p>
@@ -55,11 +58,11 @@ export function JourneyPage() {
 
         <header>
           {state.finished ? <h2 className="journey-title" lang="en">My Teaching Journey</h2> : <h1 className="journey-title" lang="en">My Teaching Journey</h1>}
-          <p>{position}</p>
+          <p className="journey-day">{state.day > 0 && !state.finished ? <><span lang="en" aria-hidden>{dayLabel(state.day, state.total)}</span><span className="sr-only">{position}</span></> : position}</p>
         </header>
 
         <section aria-label="實習進度">
-          <progress className="journey-bar" value={state.day} max={state.total || 1} aria-label={position} />
+          <DaySteps day={state.day} total={state.total} />
           <ol className="journey-weeks">
             {weeks(days).map((week, i) => (
               <li key={week[0]}>

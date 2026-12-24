@@ -14,6 +14,8 @@ const timeSecFmt = new Intl.DateTimeFormat('en-GB', {
 const longDateFmt = new Intl.DateTimeFormat('zh-TW', {
   timeZone: TZ, year: 'numeric', month: 'long', day: 'numeric', weekday: 'long',
 })
+const monthDayFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: TZ, month: 'long', day: 'numeric' })
+const weekdayFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: TZ, weekday: 'long' })
 const shortDateFmt = new Intl.DateTimeFormat('zh-TW', {
   timeZone: TZ, month: 'numeric', day: 'numeric', weekday: 'short',
 })
@@ -27,6 +29,8 @@ export const toDateString = (d: Date): DateString => dateFmt.format(d)
 export const toTimeString = (d: Date): TimeString => timeFmt.format(d)
 export const toTimeWithSeconds = (d: Date): string => timeSecFmt.format(d)
 export const formatLongDate = (date: DateString) => longDateFmt.format(taipeiDate(date))
+/** 例：3月24日 · 星期三 */
+export const formatMonthDay = (date: DateString) => `${monthDayFmt.format(taipeiDate(date))} · ${weekdayFmt.format(taipeiDate(date))}`
 export const formatShortDate = (date: DateString) => shortDateFmt.format(taipeiDate(date))
 
 export function addDays(date: DateString, days: number): DateString {

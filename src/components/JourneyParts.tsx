@@ -28,3 +28,12 @@ export function Quote({ en, zh }: { en: string; zh: string }) {
     </figure>
   )
 }
+
+/** 每個實習日一格 */
+export function DaySteps({ day, total }: { day: number; total: number }) {
+  return (
+    <span className="day-steps" aria-hidden>
+      {Array.from({ length: total }, (_, i) => <i key={i} className={i < day ? 'on' : undefined} />)}
+    </span>
+  )
+}

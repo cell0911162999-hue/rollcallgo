@@ -63,7 +63,7 @@ export function ReportsPage() {
   return (
     <div className="page">
       <header className="page-header">
-        <div><h1>報表匯出</h1><p>報表不含手機與 Email。</p></div>
+        <div><p>報表不含手機與 Email。</p></div>
         <button type="button" className="button primary" disabled={!body.length} onClick={download}><Download size={18} aria-hidden />匯出 Excel</button>
       </header>
       <fieldset className="segmented">

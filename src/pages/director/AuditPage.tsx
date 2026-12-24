@@ -5,7 +5,7 @@ export function AuditPage() {
   const { audit } = useData()
   return (
     <div className="page">
-      <header className="page-header"><div><h1>異動紀錄</h1><p>簽到、補登、名冊與設定的變更</p></div></header>
+      <header className="page-header"><div><p>簽到、補登、名冊與設定的變更</p></div></header>
       {audit.length === 0 ? <p className="empty-line">還沒有異動。簽到、補登、名冊與設定的變更會列在這裡。</p> : (
         <ol className="audit-list">
           {audit.map((a) => (

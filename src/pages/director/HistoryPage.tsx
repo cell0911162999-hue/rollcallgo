@@ -30,7 +30,7 @@ export function HistoryPage() {
 
   return (
     <div className="page">
-      <header className="page-header"><div><h1>歷史紀錄</h1><p aria-live="polite">{rows.length} 筆模擬紀錄</p></div></header>
+      <header className="page-header"><div><p aria-live="polite">{rows.length} 筆模擬紀錄</p></div></header>
       <div className="filters">
         <RecordFilters value={range} onChange={setRange} classes={[...new Set(data.interns.map((i) => i.className))].sort()} />
         <label className="field">

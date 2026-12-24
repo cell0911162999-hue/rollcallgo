@@ -8,7 +8,7 @@ export type Cell = string | number
 /** 與畫面相同的狀態配色 */
 const STATUS_STYLE: Record<AttendanceStatus, { textColor: string; backgroundColor: string; fontWeight: 'bold' }> = {
   present: { textColor: '#16803C', backgroundColor: '#EAF7EE', fontWeight: 'bold' },
-  missing: { textColor: '#C62828', backgroundColor: '#FDEBEB', fontWeight: 'bold' },
+  missing: { textColor: '#C62828', backgroundColor: '#FBE8E6', fontWeight: 'bold' },
   leave: { textColor: '#2563EB', backgroundColor: '#EDF3FF', fontWeight: 'bold' },
   absent: { textColor: '#64748B', backgroundColor: '#F8FAFC', fontWeight: 'bold' },
 }
