@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { rangeError, RecordFilters, type RangeFilter } from '../../components/RecordFilters'
 import { StatusBadge } from '../../components/StatusBadge'
 import { buildRows, STATUS_LABEL, STATUS_PRIORITY, type AttendanceRow } from '../../domain/attendance'
+import { locationText } from '../../domain/geofence'
 import { formatShortDate, toDateString, toTimeString } from '../../domain/time'
 import type { AttendanceStatus } from '../../domain/types'
 import { useData, useNow } from '../../state/AppState'
@@ -21,7 +22,8 @@ export function HistoryPage() {
   const rows = error ? [] : buildRows(data, range.from, range.to, now)
     .filter((r) =>
       (!range.className || r.intern.className === range.className) &&
-      (!status || r.status === status) && r.intern.name.includes(name.trim()))
+      (!status || r.status === status) &&
+      (r.intern.name.includes(name.trim()) || !!r.record?.receiptCode?.includes(name.trim().toUpperCase())))
     .sort((a, b) => b.date.localeCompare(a.date) || a.intern.code.localeCompare(b.intern.code))
 
   return (
@@ -36,7 +38,7 @@ export function HistoryPage() {
             {STATUS_PRIORITY.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
         </label>
-        <label className="field grow"><span>姓名</span><input type="search" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field grow"><span>姓名或憑證編號</span><input type="search" value={name} onChange={(e) => setName(e.target.value)} /></label>
       </div>
       {error ? <p className="error-box" role="alert">{error}</p> : rows.length === 0 ? (
         <p className="empty-line">這個條件下沒有紀錄。請放寬日期或狀態。</p>
@@ -51,7 +53,7 @@ export function HistoryPage() {
                 <td data-label="姓名">{r.intern.name}</td>
                 <td data-label="簽到時間">{r.record?.checkInAt ? toTimeString(new Date(r.record.checkInAt)) : '--:--'}</td>
                 <td data-label="狀態"><StatusBadge status={r.status} /></td>
-                <td data-label="定位">{r.record?.gps ? `${r.record.gps.distanceM} 公尺（±${r.record.gps.accuracyM}）` : '無'}</td>
+                <td data-label="定位" className="cell-note">{(r.record && locationText(r.record)) || '無'}</td>
                 <td data-label="備註" className="cell-note">{r.record?.note || '無'}</td>
                 <td className="cell-action">
                   <button type="button" className="button secondary" onClick={() => setAdjusting(r)} aria-label={`調整 ${r.intern.name} ${formatShortDate(r.date)} 的出勤`}><Pencil size={16} aria-hidden />調整</button>

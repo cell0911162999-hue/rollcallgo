@@ -1,0 +1,71 @@
+/**
+ * 只存在這台裝置的便利與紀念資料。任何人都能修改，不是身分憑證，也不是出勤紀錄；
+ * 後端不會收到或信任這些內容。瀏覽器停用儲存空間時安靜略過。
+ */
+import type { DateString } from '../domain/types'
+
+const SELECTION = 'rollcallgo:last-selection'
+const JOURNEY = 'rollcallgo:journey'
+const PENDING = 'rollcallgo:pending'
+
+function read(key: string): unknown {
+  try { return JSON.parse(localStorage.getItem(key) ?? 'null') } catch { return null }
+}
+function write(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* 無法儲存 */ }
+}
+function remove(key: string) {
+  try { localStorage.removeItem(key) } catch { /* 無法存取 */ }
+}
+
+export interface LastSelection {
+  className: string
+  internId: string
+}
+
+export const lastSelection = {
+  read(): LastSelection | null {
+    const v = read(SELECTION)
+    return v && typeof v === 'object' && 'className' in v && 'internId' in v
+      ? { className: String(v.className), internId: String(v.internId) }
+      : null
+  },
+  save: (value: LastSelection) => write(SELECTION, value),
+  clear: () => remove(SELECTION),
+}
+
+const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+
+function readJourney(): Record<string, DateString[]> {
+  const v = read(JOURNEY)
+  if (!v || typeof v !== 'object') return {}
+  return Object.fromEntries(Object.entries(v).map(([id, dates]) => [id, Array.isArray(dates) ? dates.filter(isDate) : []]))
+}
+
+/** 旅程紀念：只存識別碼與日期，不存姓名、時間、遲到或定位結果 */
+export const journeyKeepsakes = {
+  read: (internId: string): DateString[] => readJourney()[internId] ?? [],
+  add(internId: string, date: DateString): DateString[] {
+    const all = readJourney()
+    const dates = [...new Set([...(all[internId] ?? []), date])].sort()
+    write(JOURNEY, { ...all, [internId]: dates })
+    return dates
+  },
+  clear: () => remove(JOURNEY),
+}
+
+/**
+ * 尚未收到回應的請求編號（不含座標）。頁面重新載入後仍沿用同一編號，
+ * 伺服器才能辨認是同一次簽到。
+ */
+export const pendingRequest = {
+  idFor(internId: string, date: DateString): string {
+    const v = read(PENDING)
+    if (v && typeof v === 'object' && 'internId' in v && 'date' in v && 'requestId' in v
+      && v.internId === internId && v.date === date && typeof v.requestId === 'string') return v.requestId
+    const requestId = crypto.randomUUID()
+    write(PENDING, { internId, date, requestId })
+    return requestId
+  },
+  clear: () => remove(PENDING),
+}

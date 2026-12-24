@@ -4,7 +4,7 @@
  */
 import { isInternshipDay } from '../domain/attendance'
 import { addDays, dateRange, taipeiDate } from '../domain/time'
-import type { AttendanceRecord, Intern, RecordedStatus, Settings, Snapshot } from '../domain/types'
+import type { AttendanceRecord, Intern, LocationVerdict, RecordedStatus, Settings, Snapshot } from '../domain/types'
 
 export const DEMO_DATE = '2027-03-24'
 export const DEMO_TIME = '08:20'
@@ -18,11 +18,12 @@ const settings: Settings = {
   opensAt: '07:20',
   onTimeUntil: '07:50',
   closesAt: '08:40',
-  // 刻意使用整數示意座標，並非學校實際位置
-  latitude: 25.05,
-  longitude: 121.55,
+  // 虛構測試地點（經緯度 0, 0，位於海上），並非任何學校。真實座標由主任於設定中填寫
+  latitude: 0,
+  longitude: 0,
   radiusM: 150,
-  maxAccuracyM: 100,
+  maxAccuracyM: 50,
+  locationConfirmed: false,
 }
 
 const people: [code: string, name: string, className: string][] = [
@@ -44,10 +45,11 @@ const interns: Intern[] = people.map(([code, name, className]) => ({
 
 function record(
   internId: string, date: string, status: RecordedStatus, time?: string,
-  gps?: AttendanceRecord['gps'], note?: string,
+  gps?: AttendanceRecord['gps'], note?: string, verdict: LocationVerdict | undefined = gps && 'verified',
 ): AttendanceRecord {
   return {
-    id: `${internId}-${date}`, internId, date, status, note, gps,
+    id: `${internId}-${date}`, internId, date, status, note, gps, verdict,
+    receiptCode: time && `DEMO-${date.slice(5).replace('-', '')}-${internId.slice(-5).replace('-', '')}`.toUpperCase(),
     checkInAt: time && taipeiDate(date, time).toISOString(),
   }
 }
@@ -63,7 +65,7 @@ function pastRecords(): AttendanceRecord[] {
       const gps = { distanceM: 18 + ((di * 13 + pi * 29) % 90), accuracyM: 8 + ((di * 7 + pi * 5) % 25) }
       if (key === 4 || key === 19) return [record(intern.id, date, 'late', `07:${53 + (pi % 6)}`, gps)]
       if (key === 15) {
-        return [record(intern.id, date, 'gps_issue', '07:44', { distanceM: 90, accuracyM: 380 }, '定位精確度不足')]
+        return [record(intern.id, date, 'gps_issue', '07:44', { distanceM: 90, accuracyM: 380 }, undefined, 'low_accuracy')]
       }
       return [record(intern.id, date, 'present', `07:${28 + ((di * 7 + pi * 4) % 21)}`, gps)]
     }),
@@ -76,7 +78,7 @@ const todayRecords = [
   // id(1) 陳柏睿：未簽到
   record(id(2), DEMO_DATE, 'late', '07:58', { distanceM: 35, accuracyM: 15 }),
   record(id(3), DEMO_DATE, 'present', '07:41', { distanceM: 61, accuracyM: 18 }),
-  record(id(4), DEMO_DATE, 'gps_issue', '07:43', { distanceM: 860, accuracyM: 25 }, '超出學校範圍'),
+  record(id(4), DEMO_DATE, 'gps_issue', '07:43', { distanceM: 860, accuracyM: 25 }, undefined, 'out_of_range'),
   record(id(5), DEMO_DATE, 'present', '07:35', { distanceM: 28, accuracyM: 9 }),
   record(id(6), DEMO_DATE, 'leave', undefined, undefined, '病假'),
   record(id(7), DEMO_DATE, 'present', '07:46', { distanceM: 74, accuracyM: 21 }),
@@ -86,7 +88,7 @@ export const createMockSnapshot = (): Snapshot =>
   structuredClone({
     interns, settings,
     records: [...pastRecords(), ...todayRecords],
-    contactLogs: [], audit: [],
+    contactLogs: [], closures: [], audit: [],
   })
 
 /** 匯入示範：含新增、更新與各種錯誤列 */

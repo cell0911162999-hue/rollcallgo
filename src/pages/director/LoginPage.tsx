@@ -26,7 +26,7 @@ export function LoginPage() {
   }
 
   async function issue() {
-    const demo = await server.issueDemoCredentials()
+    const demo = await server.demo.issueCredentials()
     setAccount(demo.account)
     setPassword(demo.password)
     setError(null)

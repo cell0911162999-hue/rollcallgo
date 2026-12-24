@@ -1,8 +1,9 @@
 import { Download } from 'lucide-react'
 import { useState } from 'react'
 import { rangeError, RecordFilters, type RangeFilter } from '../../components/RecordFilters'
-import { buildRows, STATUS_LABEL, summarize } from '../../domain/attendance'
-import { toDateString, toTimeString } from '../../domain/time'
+import { buildRows, internshipDays, STATUS_LABEL, summarize } from '../../domain/attendance'
+import { VERDICT_LABEL } from '../../domain/geofence'
+import { addDays, toDateString, toTimeString, weekday } from '../../domain/time'
 import type { AttendanceStatus } from '../../domain/types'
 import { downloadSheet, type Cell } from '../../services/excel'
 import { useApp, useData, useNow } from '../../state/AppState'
@@ -18,13 +19,22 @@ export function ReportsPage() {
   const [range, setRange] = useState<RangeFilter>({ from: data.settings.startDate, to: toDateString(now), className: '' })
   const [type, setType] = useState<ReportType>('summary')
 
+  const today = toDateString(now)
+  const monday = addDays(today, -((weekday(today) || 7) - 1))
+  const days = internshipDays(data.settings)
+  const presets: [string, string, string][] = [
+    ['今日', today, today],
+    ['本週', monday, addDays(monday, 6)],
+    ['全實習期間', days[0] ?? data.settings.startDate, days.at(-1) ?? data.settings.endDate],
+  ]
+
   const error = rangeError(range)
   const rows = error ? [] : buildRows(data, range.from, range.to, now)
     .filter((r) => !range.className || r.intern.className === range.className)
 
   const header = type === 'summary'
     ? ['班級', '姓名', '實習編號', '應到日數', ...COLUMNS.map((s) => STATUS_LABEL[s])]
-    : ['日期', '班級', '姓名', '實習編號', '簽到時間', '狀態', '備註']
+    : ['日期', '班級', '姓名', '實習編號', '簽到時間', '狀態', '定位結果', '距離（公尺）', '誤差（公尺）', '憑證編號', '備註']
   const body: Cell[][] = type === 'summary'
     ? summarize(rows).map(({ intern, days, counts }) => [
         intern.className, intern.name, intern.code, days, ...COLUMNS.map((s) => counts[s]),
@@ -32,7 +42,8 @@ export function ReportsPage() {
     : rows.map((r) => [
         r.date, r.intern.className, r.intern.name, r.intern.code,
         r.record?.checkInAt ? toTimeString(new Date(r.record.checkInAt)) : '',
-        STATUS_LABEL[r.status], r.record?.note ?? '',
+        STATUS_LABEL[r.status], r.record?.verdict ? VERDICT_LABEL[r.record.verdict] : '',
+        r.record?.gps?.distanceM ?? '', r.record?.gps?.accuracyM ?? '', r.record?.receiptCode ?? '', r.record?.note ?? '',
       ])
 
   function download() {
@@ -57,6 +68,14 @@ export function ReportsPage() {
           <label key={v}><input type="radio" name="report" checked={type === v} onChange={() => setType(v)} /><span>{label}</span></label>
         ))}
       </fieldset>
+      <div className="presets" role="group" aria-label="快速選擇期間">
+        {presets.map(([label, from, to]) => (
+          <button
+            key={label} type="button" className="button secondary" aria-pressed={range.from === from && range.to === to}
+            onClick={() => setRange({ ...range, from, to })}
+          >{label}</button>
+        ))}
+      </div>
       <div className="filters">
         <RecordFilters value={range} onChange={setRange} classes={[...new Set(data.interns.map((i) => i.className))].sort()} />
       </div>
@@ -77,7 +96,7 @@ export function ReportsPage() {
           </div>
           <p className="hint">
             {body.length > PREVIEW_ROWS ? `預覽前 ${PREVIEW_ROWS} 筆，匯出檔案包含全部 ${body.length} 筆。` : `共 ${body.length} 筆。`}
-            檔名與第一列會標示為測試資料。
+            只包含到今天為止的實習日。檔名與第一列會標示為測試資料。
           </p>
         </>
       )}

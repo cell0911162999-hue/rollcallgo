@@ -1,6 +1,7 @@
+import { validateGeofence } from './geofence'
 import { dateRange, taipeiDate, toDateString, weekday } from './time'
 import type {
-  AdjustedStatus, AttendanceRecord, AttendanceStatus, DateString, DeviceLocation, GpsReading, Intern, RecordedStatus, Settings, Snapshot,
+  AdjustedStatus, AttendanceRecord, AttendanceStatus, DateString, Intern, RecordedStatus, Settings, Snapshot,
 } from './types'
 
 export const STATUS_LABEL: Record<AttendanceStatus, string> = {
@@ -44,6 +45,11 @@ export function isOnRoster(intern: Intern, date: DateString): boolean {
   return intern.rosterSince <= date && (!intern.inactiveSince || date < intern.inactiveSince)
 }
 
+/** 整個實習期間的實習日，含區間外的補課日 */
+export function internshipDays(s: Settings): DateString[] {
+  return [...new Set([...dateRange(s.startDate, s.endDate), ...s.makeupDays])].filter((d) => isInternshipDay(d, s)).sort()
+}
+
 export type WindowState = 'not_internship_day' | 'before' | 'on_time' | 'late' | 'closed'
 
 export function windowState(now: Date, s: Settings): WindowState {
@@ -53,30 +59,6 @@ export function windowState(now: Date, s: Settings): WindowState {
   if (now <= taipeiDate(date, s.onTimeUntil)) return 'on_time'
   if (now <= taipeiDate(date, s.closesAt)) return 'late'
   return 'closed'
-}
-
-export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const rad = (d: number) => (d * Math.PI) / 180
-  const h =
-    Math.sin(rad(lat2 - lat1) / 2) ** 2 +
-    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2
-  return Math.round(2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h))))
-}
-
-/** GPS 只能作為輔助參考：位置可以偽造，通過也不代表本人在場 */
-export function evaluateLocation(location: DeviceLocation, s: Settings): { ok: boolean; reason: string; gps?: GpsReading } {
-  if (!location) return { ok: false, reason: '未取得定位，無法判斷位置' }
-  const gps = {
-    distanceM: distanceM(s.latitude, s.longitude, location.latitude, location.longitude),
-    accuracyM: Math.ceil(location.accuracyM),
-  }
-  if (gps.accuracyM > s.maxAccuracyM) {
-    return { ok: false, gps, reason: `精確度 ±${gps.accuracyM} 公尺，超過上限 ${s.maxAccuracyM} 公尺` }
-  }
-  if (gps.distanceM > s.radiusM) {
-    return { ok: false, gps, reason: `距離學校 ${gps.distanceM} 公尺，超過範圍 ${s.radiusM} 公尺` }
-  }
-  return { ok: true, gps, reason: `在學校 ${s.radiusM} 公尺範圍內` }
 }
 
 export function checkInStatus(state: WindowState, gpsOk: boolean): RecordedStatus {
@@ -172,8 +154,5 @@ export function validateSettings(s: Settings): string[] {
     errors.push('時段須依序為：開放簽到、準時截止、停止簽到')
   }
   if (s.holidays.some((d) => s.makeupDays.includes(d))) errors.push('同一天不可同時為停課日與補課日')
-  if (!(Math.abs(s.latitude) <= 90) || !(Math.abs(s.longitude) <= 180)) errors.push('學校座標超出有效範圍')
-  if (!(s.radiusM >= 10)) errors.push('允許範圍至少 10 公尺')
-  if (!(s.maxAccuracyM >= 5)) errors.push('精確度上限至少 5 公尺')
-  return errors
+  return [...errors, ...validateGeofence(s)]
 }

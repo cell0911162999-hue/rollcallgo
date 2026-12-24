@@ -1,17 +1,26 @@
 import { createMockSnapshot } from '../data/mock'
 import {
-  buildRows, checkInStatus, evaluateLocation, isInternshipDay, isOnRoster, MAX_REASON, STATUS_LABEL, validateSettings, windowState,
+  buildRows, checkInStatus, internshipDays, isInternshipDay, isOnRoster, MAX_REASON, STATUS_LABEL, validateSettings, windowState,
 } from '../domain/attendance'
+import { briefing } from '../domain/briefing'
+import { evaluateLocation, fenceChanged, isValidPosition, VERDICT_LABEL } from '../domain/geofence'
 import { validateDraft } from '../domain/roster'
 import { formatShortDate, toDateString, toTimeString } from '../domain/time'
 import type { AdjustedStatus, AttendanceRecord, Intern, InternDraft, Snapshot } from '../domain/types'
-import { SessionError, type CheckInReceipt, type DirectorApi, type PublicApi, type Server } from './api'
+import { NetworkError, SessionError, type CheckInReceipt, type DirectorApi, type PublicApi, type Server } from './api'
 import { RateLimiter } from './rateLimiter'
 
 const DEMO_ACCOUNT = 'demo-admin'
 
 function randomToken(bytes: number): string {
   return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/[+/=]/g, '')
+}
+
+/** 8 碼憑證編號，排除易混淆字元 */
+function receiptCode(): string {
+  const alphabet = '23456789ABCDEFGHJKMNPQRSTVWXYZ'
+  const code = Array.from(crypto.getRandomValues(new Uint32Array(8)), (n) => alphabet[n % alphabet.length]).join('')
+  return `${code.slice(0, 4)}-${code.slice(4)}`
 }
 
 /**
@@ -32,10 +41,17 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
 
   const isPublic = (i: Intern) => i.publicConsent && isOnRoster(i, toDateString(now()))
 
+  const toReceipt = (r: AttendanceRecord): CheckInReceipt => ({
+    code: r.receiptCode!, status: r.status as CheckInReceipt['status'], checkedInAt: r.checkInAt!,
+  })
+
   const publicApi: PublicApi = {
     async getInfo() {
       const { schoolName, opensAt, onTimeUntil, closesAt } = db.settings
-      return { schoolName, opensAt, onTimeUntil, closesAt, isInternshipDay: isInternshipDay(toDateString(now()), db.settings) }
+      return {
+        schoolName, opensAt, onTimeUntil, closesAt,
+        isInternshipDay: isInternshipDay(toDateString(now()), db.settings), days: internshipDays(db.settings),
+      }
     },
     async listClasses() {
       return [...new Set(db.interns.filter(isPublic).map((i) => i.className))].sort()
@@ -49,7 +65,7 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
         }))
         .sort((a, b) => a.label.localeCompare(b.label, 'zh-TW'))
     },
-    async checkIn(internId, location) {
+    async checkIn({ internId, requestId, location, acceptReview }) {
       if (checkIns.waitMinutes('device')) throw new Error('操作太頻繁，請一分鐘後再試')
       checkIns.hit('device')
 
@@ -57,37 +73,42 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       const date = toDateString(at)
       const intern = db.interns.find((i) => i.id === internId)
       if (!intern || !isPublic(intern)) throw new Error('找不到這位實習生，請重新選擇或洽人事主任')
-      if (location) {
-        const { latitude: lat, longitude: lng, accuracyM } = location
-        if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && accuracyM >= 0 && accuracyM < 1e6)) throw new Error('定位資料格式不正確')
-      }
+      if (!requestId) throw new Error('簽到資料格式不正確')
+      if (location.kind === 'position' && !isValidPosition(location)) throw new Error('定位資料格式不正確')
+
+      const index = db.records.findIndex((r) => r.internId === internId && r.date === date)
+      const previous = db.records[index]
+      // 模擬時間往回調時，會留下「未來」的模擬紀錄，視為不存在
+      const existing = previous && (!previous.checkInAt || new Date(previous.checkInAt) <= at) ? previous : undefined
+      // 同一請求重送：回傳原結果，即使簽到時段已過
+      if (existing?.requestId === requestId) return { kind: 'recorded', receipt: toReceipt(existing) }
+
       const state = windowState(at, db.settings)
       if (state === 'not_internship_day') throw new Error('今天不是實習日')
       if (state === 'before') throw new Error(`${db.settings.opensAt} 才開放簽到`)
       if (state === 'closed') throw new Error('今日簽到已截止，請洽人事主任')
 
-      const index = db.records.findIndex((r) => r.internId === internId && r.date === date)
-      const previous = db.records[index]
-      const { ok, reason, gps } = evaluateLocation(location, db.settings)
-      // 模擬時間往回調時，會留下「未來」的模擬紀錄，視為不存在
-      const existing = previous && (!previous.checkInAt || new Date(previous.checkInAt) <= at) ? previous : undefined
+      const { verdict, gps } = evaluateLocation(location, db.settings)
       // 定位異常可由一次定位正常的簽到取代；其餘一律拒絕，且訊息不透露既有狀態
-      if (existing && !(existing.status === 'gps_issue' && ok)) {
+      if (existing && !(existing.status === 'gps_issue' && verdict === 'verified')) {
         throw new Error('今日已有出勤紀錄，不需重複簽到。若先前定位異常，請在校內重新簽到，或洽人事主任')
       }
+      if (verdict !== 'verified' && !acceptReview) return { kind: 'needs_review', verdict }
       if (previous) db.records.splice(index, 1)
 
-      const status = checkInStatus(state, ok) as CheckInReceipt['status']
       const record: AttendanceRecord = {
-        id: `${internId}-${date}`, internId, date, status, checkInAt: at.toISOString(), gps, note: ok ? undefined : reason,
+        id: `${internId}-${date}`, internId, date, status: checkInStatus(state, verdict === 'verified'),
+        checkInAt: at.toISOString(), gps, verdict, requestId, receiptCode: receiptCode(),
       }
       db.records.push(record)
       audit(
         '免登入簽到',
-        `${intern.name} ${existing ? '重新簽到，定位異常改為' : '簽到，記為'}${STATUS_LABEL[status]}`,
-        existing ? `取代 ${toTimeString(new Date(existing.checkInAt!))} 的紀錄（${existing.note}）` : record.note,
+        `${intern.name} ${existing ? '重新簽到，定位異常改為' : '簽到，記為'}${STATUS_LABEL[record.status]}`,
+        existing
+          ? `取代 ${toTimeString(new Date(existing.checkInAt!))} 的紀錄（${VERDICT_LABEL[existing.verdict!]}）`
+          : verdict === 'verified' ? undefined : VERDICT_LABEL[verdict],
       )
-      return { status, checkedInAt: at.toISOString() }
+      return { kind: 'recorded', receipt: toReceipt(record) }
     },
   }
 
@@ -99,6 +120,11 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
     if (!intern || !isOnRoster(intern, date)) throw new Error('這位實習生當天不在點名名冊中')
     if (!isInternshipDay(date, db.settings)) throw new Error('這天不是實習日')
     if (date > toDateString(now()) && status !== 'leave') throw new Error('未來日期只能登記請假')
+    const closure = db.closures.findIndex((c) => c.date === date)
+    if (closure >= 0) {
+      db.closures.splice(closure, 1)
+      audit('人事主任', `${formatShortDate(date)} 結案後修正出勤，重新開啟`)
+    }
     const before = buildRows(db, date, date, now()).find((r) => r.intern.id === internId)?.status
     const index = db.records.findIndex((r) => r.internId === internId && r.date === date)
     const record = db.records[index]
@@ -150,22 +176,54 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
     async saveSettings(settings) {
       const errors = validateSettings(settings)
       if (errors.length) throw new Error(errors.join('；'))
-      db.settings = structuredClone(settings)
+      // 座標或範圍有變更時，先前的實地確認失效，須儲存後重新測試
+      const locationConfirmed = settings.locationConfirmed && !fenceChanged(settings, db.settings)
+      db.settings = { ...structuredClone(settings), locationConfirmed }
       audit('人事主任', '更新設定')
     },
-    async logContact(internId) {
+    async logContact(internId, result, note) {
       const at = now()
-      db.contactLogs.push({ internId, date: toDateString(at), at: at.toISOString() })
+      const text = note.trim()
+      if (text.length > MAX_REASON) throw new Error(`備註請控制在 ${MAX_REASON} 字以內`)
+      db.contactLogs.push({ internId, date: toDateString(at), at: at.toISOString(), result, note: text || undefined })
+    },
+    async closeDay(note, acknowledgeUnresolved) {
+      const at = now()
+      const date = toDateString(at)
+      if (db.closures.some((c) => c.date === date)) throw new Error('今日已結案')
+      const day = briefing(buildRows(db, date, date, at))
+      if (!day.expected) throw new Error('今天沒有需要點名的實習生')
+      if (!day.settled && windowState(at, db.settings) !== 'closed') throw new Error(`${db.settings.closesAt} 停止簽到後才能結案`)
+      if (day.issues.length && !acknowledgeUnresolved) throw new Error('請先確認尚未處理的出勤異常')
+      const text = note.trim()
+      if (day.issues.length && !text) throw new Error('仍有未處理異常，請填寫備註說明')
+      if (text.length > MAX_REASON) throw new Error(`備註請控制在 ${MAX_REASON} 字以內`)
+      db.closures.push({ date, closedAt: at.toISOString(), note: text || undefined, unresolved: day.issues.length })
+      audit('人事主任', `${formatShortDate(date)} 結案${day.issues.length ? `，${day.issues.length} 人待後續處理` : ''}`, text)
     },
   }
 
-  return {
-    public: publicApi,
-    async issueDemoCredentials() {
+  const demo: Server['demo'] = {
+    network: 'ok',
+    center: () => ({ latitude: db.settings.latitude ?? 0, longitude: db.settings.longitude ?? 0 }),
+    async issueCredentials() {
       password = randomToken(12)
       sessions.clear()
       signIns.reset(DEMO_ACCOUNT)
       return { account: DEMO_ACCOUNT, password }
+    },
+  }
+
+  return {
+    demo,
+    public: {
+      ...publicApi,
+      async checkIn(request) {
+        if (demo.network === 'offline') throw new NetworkError()
+        const result = await publicApi.checkIn(request)
+        if (demo.network === 'drop_response') throw new NetworkError()
+        return result
+      },
     },
     async signIn(account, attempt) {
       const key = account.trim().toLowerCase()

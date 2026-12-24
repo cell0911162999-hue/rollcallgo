@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockSnapshot, DEMO_DATE } from '../data/mock'
-import { buildRows, checkInStatus, distanceM, evaluateLocation, groupByClass, isInternshipDay, validateSettings, windowState } from './attendance'
+import { buildRows, checkInStatus, groupByClass, isInternshipDay, validateSettings, windowState } from './attendance'
 import { taipeiDate, toDateString } from './time'
 
 const data = createMockSnapshot()
@@ -28,16 +28,6 @@ describe('簽到判定', () => {
     ['07:51', 'late'], ['08:40', 'late'], ['08:41', 'closed'],
   ])('%s 為 %s', (time, state) => expect(windowState(at(time), s)).toBe(state))
 
-  it('定位超出範圍、精確度不足或拒絕授權皆為異常', () => {
-    const read = (latitude: number, accuracyM: number) => evaluateLocation({ latitude, longitude: 121.55, accuracyM }, s).ok
-    expect(distanceM(25.05, 121.55, 25.06, 121.55)).toBe(1112)
-    expect(read(25.0513, 100)).toBe(true) // 約 145 公尺
-    expect(read(25.0514, 10)).toBe(false) // 約 156 公尺
-    expect(read(25.05, 100.1)).toBe(false)
-    expect(evaluateLocation(null, s).ok).toBe(false)
-    expect(checkInStatus('late', false)).toBe('gps_issue')
-    expect(checkInStatus('late', true)).toBe('late')
-  })
 })
 
 describe('出勤總覽', () => {
@@ -69,4 +59,10 @@ it('設定驗證會擋下順序錯誤與空白數值', () => {
   expect(validateSettings({ ...s, endDate: '2027-03-01' })).toHaveLength(1)
   expect(validateSettings({ ...s, onTimeUntil: '07:00' })).toHaveLength(1)
   expect(validateSettings({ ...s, radiusM: NaN })).toHaveLength(1)
+})
+
+it('定位未通過一律記為定位異常', () => {
+  expect(checkInStatus('late', true)).toBe('late')
+  expect(checkInStatus('on_time', true)).toBe('present')
+  expect(checkInStatus('on_time', false)).toBe('gps_issue')
 })

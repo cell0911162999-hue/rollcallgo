@@ -1,8 +1,10 @@
-import { Plus, X } from 'lucide-react'
+import { LocateFixed, Plus, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { isInternshipDay, validateSettings } from '../../domain/attendance'
-import { dateRange, formatShortDate } from '../../domain/time'
-import type { DateString, Settings } from '../../domain/types'
+import { internshipDays, validateSettings } from '../../domain/attendance'
+import { evaluateLocation, fenceChanged, VERDICT_HELP, VERDICT_LABEL } from '../../domain/geofence'
+import { formatShortDate } from '../../domain/time'
+import type { DateString, LocationReport, Settings } from '../../domain/types'
+import { readDeviceLocation } from '../../services/location'
 import { useApp, useData } from '../../state/AppState'
 
 function DateList({ label, help, dates, onChange }: {
@@ -41,22 +43,36 @@ export function SettingsPage() {
   const { api, run } = useApp()
   const { settings } = useData()
   const [form, setForm] = useState<Settings>(settings)
-  const set = (patch: Partial<Settings>) => setForm((f) => ({ ...f, ...patch }))
+  const [locating, setLocating] = useState(false)
+  const [reading, setReading] = useState<LocationReport | null>(null)
+  const set = (patch: Partial<Settings>) => setForm((f) => {
+    const next = { ...f, ...patch }
+    return fenceChanged(next, f) ? { ...next, locationConfirmed: false } : next
+  })
+  const moved = fenceChanged(form, settings)
+  const check = reading && evaluateLocation(reading, form)
+
+  async function locate() {
+    setLocating(true)
+    setReading(await readDeviceLocation())
+    setLocating(false)
+  }
   const errors = validateSettings(form)
   const dirty = JSON.stringify(form) !== JSON.stringify(settings)
-  const days = form.startDate && form.endDate
-    ? new Set([...dateRange(form.startDate, form.endDate), ...form.makeupDays].filter((d) => isInternshipDay(d, form))).size
-    : 0
+  const days = form.startDate && form.endDate ? internshipDays(form).length : 0
 
   const input = (key: keyof Settings, label: string, type: string) => {
-    const value = form[key] as string | number
+    const value = form[key] as string | number | null
+    const nullable = key === 'latitude' || key === 'longitude'
     return (
       <label className="field">
         <span>{label}</span>
         <input
-          type={type} step={key === 'latitude' || key === 'longitude' ? 'any' : undefined}
-          value={typeof value === 'number' && Number.isNaN(value) ? '' : value}
-          onChange={(e) => set({ [key]: type === 'number' ? e.target.valueAsNumber : e.target.value })}
+          type={type} step={nullable ? 'any' : undefined}
+          value={value === null || Number.isNaN(value) ? '' : value}
+          onChange={(e) => set({
+            [key]: type !== 'number' ? e.target.value : nullable && !e.target.value ? null : e.target.valueAsNumber,
+          })}
         />
       </label>
     )
@@ -89,10 +105,37 @@ export function SettingsPage() {
       </section>
 
       <section>
-        <div><h2>定位範圍</h2><p>目前為示意座標，不是學校實際位置。正式使用前請向學校確認。</p></div>
+        <div>
+          <h2>定位範圍</h2>
+          <p>目前是虛構的測試地點，不是學校位置。正式座標與半徑須由你確認，並到校門口、教室等處實地測試。</p>
+        </div>
         <div className="form-grid">
           <div className="pair">{input('latitude', '緯度', 'number')}{input('longitude', '經度', 'number')}</div>
-          <div className="pair">{input('radiusM', '允許範圍（公尺）', 'number')}{input('maxAccuracyM', '精確度上限（公尺）', 'number')}</div>
+          <div className="pair">{input('radiusM', '有效半徑（公尺）', 'number')}{input('maxAccuracyM', '可接受誤差（公尺）', 'number')}</div>
+          <div className="locate-tool">
+            <button type="button" className="button secondary" disabled={locating} onClick={locate}>
+              <LocateFixed size={17} aria-hidden />{locating ? '定位中' : '讀取目前位置並測試'}
+            </button>
+            {reading?.kind === 'failed' && <p role="status">{VERDICT_HELP[reading.reason].title}。{VERDICT_HELP[reading.reason].help}</p>}
+            {reading?.kind === 'position' && check && (
+              <div role="status">
+                <p>
+                  <strong>{VERDICT_LABEL[check.verdict]}</strong>
+                  {check.gps && `，距離中心 ${check.gps.distanceM} 公尺`}，誤差 ±{Math.ceil(reading.accuracyM)} 公尺
+                </p>
+                <button
+                  type="button" className="button secondary"
+                  onClick={() => set({ latitude: Number(reading.latitude.toFixed(6)), longitude: Number(reading.longitude.toFixed(6)) })}
+                >以目前位置作為中心</button>
+              </div>
+            )}
+            <p className="hint">會讀取這台裝置的真實位置。原型只在這個分頁計算，不會傳送或保存。</p>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={form.locationConfirmed} disabled={moved || form.latitude === null} onChange={(e) => set({ locationConfirmed: e.target.checked })} />
+            <span>已確認座標與半徑，並完成實地測試</span>
+          </label>
+          {moved && <p className="hint">座標或範圍有變更，請先儲存並實地測試，再勾選確認。</p>}
         </div>
       </section>
 

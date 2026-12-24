@@ -24,20 +24,25 @@ create table public.settings (
   opens_at time not null,
   on_time_until time not null,
   closes_at time not null,
-  latitude double precision not null check (latitude between -90 and 90),
-  longitude double precision not null check (longitude between -180 and 180),
+  -- 不提供預設校園座標；未設定時所有簽到皆待主任確認
+  latitude double precision check (latitude between -90 and 90),
+  longitude double precision check (longitude between -180 and 180),
   radius_m integer not null check (radius_m between 10 and 5000),
   max_accuracy_m integer not null check (max_accuracy_m between 5 and 5000),
+  -- 主任已確認座標並完成實地測試；座標或範圍變更後自動失效
+  location_confirmed boolean not null default false,
+  check ((latitude is null) = (longitude is null)),
+  check (max_accuracy_m <= radius_m),
+  check (not location_confirmed or latitude is not null),
   check (start_date <= end_date),
   check (opens_at < on_time_until and on_time_until < closes_at),
   check (not holidays && makeup_days)
 );
--- 座標為示意值，正式使用前須由主任在設定中更新
 insert into public.settings (
   school_name, start_date, end_date, opens_at, on_time_until, closes_at,
-  latitude, longitude, radius_m, max_accuracy_m
+  radius_m, max_accuracy_m
 ) values (
-  '臺北市民族國小', '2027-03-15', '2027-04-02', '07:20', '07:50', '08:40', 25.05, 121.55, 150, 100
+  '臺北市民族國小', '2027-03-15', '2027-04-02', '07:20', '07:50', '08:40', 150, 50
 );
 
 create table public.interns (
@@ -73,6 +78,11 @@ create table public.attendance_records (
   -- 只保存距離與精確度，不保存原始座標
   distance_m integer check (distance_m >= 0),
   accuracy_m integer check (accuracy_m >= 0),
+  verdict text check (verdict in ('verified', 'low_accuracy', 'boundary', 'out_of_range', 'not_configured',
+                                  'denied', 'timeout', 'unavailable')),
+  receipt_code text unique,
+  -- 用戶端請求編號，網路中斷後重送時用來辨認同一次簽到
+  request_id uuid,
   note text check (length(note) <= 200),
   unique (intern_id, date)
 );
@@ -83,9 +93,20 @@ create table public.contact_logs (
   intern_id uuid not null references public.interns (id) on delete restrict,
   date date not null,
   at timestamptz not null default now(),
+  result text not null check (result in ('waiting', 'no_answer', 'replied')),
+  note text check (length(note) <= 200),
   contacted_by uuid references auth.users (id) on delete set null
 );
 create index contact_logs_date_idx on public.contact_logs (date);
+
+-- 每日結案。修正該日出勤時會刪除（稽核保留），須重新結案
+create table public.day_closures (
+  date date primary key,
+  closed_at timestamptz not null default now(),
+  closed_by uuid references auth.users (id) on delete set null,
+  note text check (length(note) <= 200),
+  unresolved integer not null check (unresolved >= 0)
+);
 
 -- 頻率限制計數；key 由後端函式以來源位址等資訊雜湊後傳入，不保存原始 IP
 create table private.rate_limits (

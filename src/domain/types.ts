@@ -42,8 +42,15 @@ export interface GpsReading {
   accuracyM: number
 }
 
-/** 裝置回報的位置，可能被偽造；null 表示未取得定位 */
-export type DeviceLocation = { latitude: number; longitude: number; accuracyM: number } | null
+export type LocationFailure = 'denied' | 'timeout' | 'unavailable'
+
+/** 裝置回報的位置，可能被偽造。座標只用於當次計算，不保存 */
+export type LocationReport =
+  | { kind: 'position'; latitude: number; longitude: number; accuracyM: number }
+  | { kind: 'failed'; reason: LocationFailure }
+
+export type LocationVerdict =
+  | 'verified' | 'low_accuracy' | 'boundary' | 'out_of_range' | 'not_configured' | LocationFailure
 
 export interface AttendanceRecord {
   id: string
@@ -53,6 +60,11 @@ export interface AttendanceRecord {
   /** 正式環境必須由伺服器產生 */
   checkInAt?: string
   gps?: GpsReading
+  verdict?: LocationVerdict
+  /** 簽到憑證編號，由後端產生 */
+  receiptCode?: string
+  /** 用戶端請求編號；網路中斷後重送同一編號不會重複簽到 */
+  requestId?: string
   note?: string
 }
 
@@ -68,10 +80,23 @@ export interface AuditEntry {
   reason?: string
 }
 
+export type ContactResult = 'waiting' | 'no_answer' | 'replied'
+
 export interface ContactLog {
   internId: string
   date: DateString
   at: string
+  result: ContactResult
+  note?: string
+}
+
+/** 每日結案；結案後若再修正出勤，該日會自動重新開啟 */
+export interface DayClosure {
+  date: DateString
+  closedAt: string
+  note?: string
+  /** 結案當下經主任確認知悉、但尚未處理的人數 */
+  unresolved: number
 }
 
 export interface Settings {
@@ -83,16 +108,20 @@ export interface Settings {
   opensAt: TimeString
   onTimeUntil: TimeString
   closesAt: TimeString
-  latitude: number
-  longitude: number
+  /** null 表示尚未設定；程式不提供預設校園座標 */
+  latitude: number | null
+  longitude: number | null
   radiusM: number
   maxAccuracyM: number
+  /** 主任已確認座標並完成實地測試；座標或範圍變更後須重新確認 */
+  locationConfirmed: boolean
 }
 
 export interface Snapshot {
   interns: Intern[]
   records: AttendanceRecord[]
   contactLogs: ContactLog[]
+  closures: DayClosure[]
   /** 由新到舊 */
   audit: AuditEntry[]
   settings: Settings

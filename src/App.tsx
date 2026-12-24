@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { DemoBar } from './components/DemoBar'
 import { Shell, type NavItem } from './components/Shell'
 import { CheckInPage } from './pages/CheckInPage'
+import { JourneyPage } from './pages/JourneyPage'
 import { AuditPage } from './pages/director/AuditPage'
 import { DashboardPage } from './pages/director/DashboardPage'
 import { HistoryPage } from './pages/director/HistoryPage'
@@ -28,6 +29,7 @@ export function App() {
       <DemoBar />
       <Routes>
         <Route path="/" element={<CheckInPage />} />
+        <Route path="/journey" element={<JourneyPage />} />
         <Route path="/director" element={signedIn ? <Navigate to="/director/today" replace /> : <LoginPage />} />
         {/* 介面導向，並非安全機制；資料由後端依登入狀態決定是否提供 */}
         <Route element={signedIn ? <Shell nav={nav} /> : <Navigate to="/director" replace />}>

@@ -51,6 +51,35 @@ personal account, and sign-in code designs. Do not reintroduce them.
 - After check-in, show a success message and the time of that check-in only.
 - Do not offer attendance history or reveal anyone's existing status on the public side.
 
+- Keep daily check-in to the fewest possible steps; a returning user should need one tap.
+- Show distinct states for locating, location failure, sending, success, and network failure.
+- Show success only after the server confirms. Retries must be idempotent and never create duplicates.
+
+## Geofencing
+- Use the native Geolocation API only (no paid map APIs): enableHighAccuracy true, maximumAge 0,
+  15-second timeout.
+- Request location only when the user checks in or retries. Never track in the background.
+- Compute distance with the Haversine formula. The backend always recomputes it.
+- The director configures campus coordinates, radius, and accepted accuracy
+  (initial test values: 150 m radius, 50 m accuracy).
+- Never hard-code unverified campus coordinates. Official coordinates and radius require
+  director confirmation and an on-site test.
+- For low accuracy or positions near the boundary, offer a retry and a pending-review submission.
+- Store only the verification result, distance, and accuracy. Do not retain precise coordinates.
+- Support iOS Safari, Android Chrome, and the installed PWA. Direct in-app browser users to an
+  external browser when location is unavailable.
+
+## Gamification
+- Theme: professional growth of teachers. Keep it mature and restrained; respect reduced motion.
+- No individual rankings, no public lateness, and no penalty for approved leave.
+- Achievements are local keepsakes on the device, clearly separated from official records.
+  Never expose attendance history to support them.
+- Gamification must not compromise security, accuracy, or ease of use.
+
+## Priorities
+- P0: core attendance and security. P1: administrative efficiency and user experience.
+  P2: gamification and commemorative features.
+
 ## Public Data and Anonymous Access
 - Expose only consented names, class, and the minimum identifier needed to check in.
 - Never expose phone, email, location history, or attendance records publicly.

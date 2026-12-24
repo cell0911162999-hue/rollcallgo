@@ -15,21 +15,22 @@ alter table public.intern_contacts enable row level security;
 alter table public.directors enable row level security;
 alter table public.attendance_records enable row level security;
 alter table public.contact_logs enable row level security;
+alter table public.day_closures enable row level security;
 alter table public.audit_log enable row level security;
 
 -- Supabase 預設會把 public 的資料表權限授予 anon 與 authenticated，先全部收回
 revoke all on public.app_environment, public.settings, public.interns, public.intern_contacts,
   public.directors, public.attendance_records, public.contact_logs,
-  public.audit_log from public, anon, authenticated;
+  public.day_closures, public.audit_log from public, anon, authenticated;
 grant select on public.app_environment, public.settings, public.interns, public.intern_contacts,
   public.directors, public.attendance_records, public.contact_logs,
-  public.audit_log to authenticated;
+  public.day_closures, public.audit_log to authenticated;
 
 do $$
 declare t text;
 begin
   foreach t in array array['app_environment', 'settings', 'interns', 'intern_contacts', 'directors',
-                           'attendance_records', 'contact_logs', 'audit_log'] loop
+                           'attendance_records', 'contact_logs', 'day_closures', 'audit_log'] loop
     execute format('create policy director_read on public.%I for select to authenticated using ((select private.is_director()))', t);
   end loop;
 end $$;
@@ -47,7 +48,7 @@ begin
   insert into public.audit_log (actor, action, table_name, row_id, intern_id, old_data, new_data, reason)
   values (
     auth.uid(), lower(tg_op), tg_table_name,
-    coalesce(v_row ->> 'id', v_row ->> 'user_id', v_row ->> 'intern_id'),
+    coalesce(v_row ->> 'id', v_row ->> 'user_id', v_row ->> 'intern_id', v_row ->> 'date'),
     case when tg_table_name = 'interns' then (v_row ->> 'id')::uuid else (v_row ->> 'intern_id')::uuid end,
     -- 聯絡資料只記錄「有變更」，不把手機與信箱複製進稽核表
     case when tg_table_name <> 'intern_contacts' then v_old end,
@@ -64,6 +65,8 @@ create trigger audit after insert or update or delete on public.interns
 create trigger audit after insert or update or delete on public.intern_contacts
   for each row execute function private.write_audit();
 create trigger audit after insert or update or delete on public.directors
+  for each row execute function private.write_audit();
+create trigger audit after insert or update or delete on public.day_closures
   for each row execute function private.write_audit();
 create trigger audit after insert or update or delete on public.settings
   for each row execute function private.write_audit();
