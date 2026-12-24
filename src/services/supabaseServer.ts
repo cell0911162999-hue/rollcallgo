@@ -1,4 +1,5 @@
 import type { DirectorBackend, Server } from './api'
+import { directorDevice } from './deviceStorage'
 import { createSupabasePublicApi } from './supabasePublic'
 
 /** 主任端程式與 Supabase 套件在登入時才下載 */
@@ -10,7 +11,9 @@ export function createSupabaseServer(): Server {
   }))
   return {
     public: createSupabasePublicApi(),
-    signIn: async (account, password) => (await load()).signIn(account, password),
+    isActivated: () => directorDevice.read() !== null,
+    activate: async (code, pin) => (await load()).activate(code, pin),
+    signIn: async (pin) => (await load()).signIn(pin),
     signOut: async () => (await load()).signOut(),
     director: () => new Proxy({} as ReturnType<Server['director']>, {
       get: (_, name) => async (...args: unknown[]) => {

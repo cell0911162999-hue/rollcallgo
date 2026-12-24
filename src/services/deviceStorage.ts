@@ -1,12 +1,13 @@
 /**
  * 只存在這台裝置的便利與紀念資料。任何人都能修改，不是身分憑證，也不是出勤紀錄；
- * 後端不會收到或信任這些內容。瀏覽器停用儲存空間時安靜略過。
+ * 後端不會信任這些內容；例外是主任的裝置憑證，須搭配 6 碼由後端驗證。瀏覽器停用儲存空間時安靜略過。
  */
 import type { DateString } from '../domain/types'
 
 const SELECTION = 'rollcallgo:last-selection'
 const JOURNEY = 'rollcallgo:journey'
 const PENDING = 'rollcallgo:pending'
+const DIRECTOR = 'rollcallgo:director-device'
 
 function read(key: string): unknown {
   try { return JSON.parse(localStorage.getItem(key) ?? 'null') } catch { return null }
@@ -16,6 +17,16 @@ function write(key: string, value: unknown) {
 }
 function remove(key: string) {
   try { localStorage.removeItem(key) } catch { /* 無法存取 */ }
+}
+
+/** 主任裝置的隨機憑證。單獨持有不能登入，仍須輸入 6 碼 */
+export const directorDevice = {
+  read(): string | null {
+    const v = read(DIRECTOR)
+    return typeof v === 'string' ? v : null
+  },
+  save: (token: string) => write(DIRECTOR, token),
+  clear: () => remove(DIRECTOR),
 }
 
 export interface LastSelection {

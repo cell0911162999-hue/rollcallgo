@@ -5,6 +5,7 @@ import { internshipDays, validateSettings } from '../../domain/attendance'
 import { formatShortDate } from '../../domain/time'
 import type { DateString, Settings } from '../../domain/types'
 import { useApp, useData } from '../../state/AppState'
+import { DirectorsSection } from './DirectorsSection'
 import { RetentionSection } from './RetentionSection'
 
 function DateList({ label, dates, onChange }: {
@@ -56,7 +57,7 @@ export function SettingsPage() {
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (!errors.length) void run(() => api.saveSettings(form), '已儲存設定（僅本次測試有效）')
+    if (!errors.length) void run(() => api.saveSettings(form), '已儲存設定')
   }
 
   return (
@@ -77,6 +78,7 @@ export function SettingsPage() {
           )}
         </fieldset>
       </form>
+      <DirectorsSection />
       <RetentionSection />
       <InstallHint />
       <button type="button" className="button secondary large" onClick={signOut}>登出</button>

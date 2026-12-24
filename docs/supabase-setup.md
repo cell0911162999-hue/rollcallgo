@@ -4,7 +4,7 @@
 
 全程使用 Supabase 網頁後台，不需安裝軟體。後台選單名稱可能隨改版略有不同。
 
-**不要給任何人（包含 AI 助理）：** 資料庫密碼、secret key、service_role key、主任登入密碼。
+**不要給任何人（包含 AI 助理）：** 資料庫密碼、secret key、service_role key、主任的啟用碼與 6 碼。
 
 ## 1. 建立專案
 
@@ -20,20 +20,14 @@
 2. `supabase/migrations/20261224000200_security.sql`
 3. `supabase/migrations/20261224000300_functions.sql`
 4. `supabase/migrations/20261224000400_service_role.sql`
-5. `supabase/seed.sql`（虛構資料，**只用於測試專案**）
+5. `supabase/migrations/20261224000500_director_devices.sql`
+6. `supabase/seed.sql`（虛構資料，**只用於測試專案**）
 
-## 3. 關閉註冊並建立主任帳號
+## 3. 關閉公開註冊
 
-1. **Authentication** 的登入設定：關閉「Allow new users to sign up」。
-   Email 登入方式須保持開啟，否則主任也無法登入。
-2. **Authentication > Users** 新增使用者，填入主任的 email 與密碼，並勾選自動確認。密碼至少 12 碼，不與其他服務共用。
-3. 複製該使用者的 UID，在 SQL Editor 執行：
+**Authentication** 的登入設定：關閉「Allow new users to sign up」。Email 登入方式須保持開啟，主任登入會用到，但不會寄信，也不需輸入 email。
 
-```sql
-insert into public.directors values ('貼上 UID');
-```
-
-只有列在 `directors` 的帳號能進入後台。停用主任時，刪除該列即可。
+主任帳號在第一次啟用手機時自動建立，不需在後台新增。
 
 ## 4. 部署簽到函式
 
@@ -52,16 +46,29 @@ insert into public.directors values ('貼上 UID');
 兩者會出現在網頁程式碼中，本來就設計成可公開；資料由 RLS 與 Edge Function 保護。
 建置時設為 `VITE_SUPABASE_URL` 與 `VITE_SUPABASE_PUBLISHABLE_KEY`。誤填 secret key 時，建置會中止。
 
-## 6. 驗收
+## 6. 啟用主任的手機
+
+1. 第一位主任：在 SQL Editor 執行下列指令取得啟用碼。24 小時內有效，只能用一次。
+
+```sql
+select private.issue_activation(id) from public.directors where title = '主任一';
+```
+
+2. 手機開啟 `#/director`，輸入啟用碼並設定 6 碼。之後在這支手機只需輸入 6 碼。
+3. 其他主任：由已登入的主任在設定頁的「主任」產生啟用碼。職稱也在那裡修改。
+4. 換手機或遺失時，在同一處停用手機，再產生新的啟用碼。所有主任的手機都無法使用時，回到步驟 1。
+
+請固定使用同一個瀏覽器。清除瀏覽資料、或 iPhone 的 Safari 超過 7 天沒開啟網站時，可能需要重新啟用。
+
+## 7. 驗收
 
 - 手機開啟簽到頁，頁尾顯示「測試環境」，選班級與姓名後能簽到。
-- 另一台裝置開啟 `#/director` 登入，顯示「即時同步中」，且看得到剛才的簽到。
+- 主任的手機輸入 6 碼登入，顯示「即時同步中」，且看得到剛才的簽到。
 - 未登入時，直接查詢資料表應被拒絕。
 - 確認頻率限制依使用者來源計數：不同網路的裝置不應互相影響。
 
 ## 正式專案另需
 
 - 執行 `update public.app_environment set name = 'official';`，並且不執行 `seed.sql`。
-- 啟用主任帳號的多因素驗證（前端尚未支援輸入驗證碼，須先完成）。
 - 確認方案。免費專案閒置一段時間會自動暫停，實習開始前須確認專案運作中，並了解備份方式。
 - 姓名選單預設關閉。取得本人同意後，由主任在設定頁開啟。

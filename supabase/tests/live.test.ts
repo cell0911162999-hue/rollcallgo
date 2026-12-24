@@ -15,7 +15,18 @@ vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', publicKey)
 vi.stubGlobal('document', { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' })
 
 const password = crypto.randomUUID()
-const accounts = { director: `director-${Date.now()}@example.test`, stranger: `stranger-${Date.now()}@example.test` }
+const accounts = { stranger: `stranger-${Date.now()}@example.test` }
+const PIN = '482913'
+const storage = new Map<string, string>()
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k),
+})
+/** 專案管理者在 SQL Editor 產生第一組啟用碼 */
+async function firstCode(title: string) {
+  const { execFileSync } = await import('node:child_process')
+  return execFileSync('docker', ['exec', 'supabase_db_rollcallgo', 'psql', '-U', 'postgres', '-qtAc',
+    `select private.issue_activation(id) from public.directors where title = '${title}'`]).toString().trim()
+}
 const origin = 'http://localhost:4173'
 const post = (body: unknown, headers: Record<string, string> = {}) => fetch(`${url}/functions/v1/public-api`, {
   method: 'POST', headers: { 'Content-Type': 'application/json', apikey: publicKey, ...headers },
@@ -48,7 +59,7 @@ describe.skipIf(!url)('本機 Supabase', () => {
     }
     for (const [fn, args] of [
       ['public_check_in', { p_intern_id: crypto.randomUUID(), p_request_id: crypto.randomUUID() }],
-      ['public_interns', { p_class_name: '101' }], ['set_roster_public', { p_value: true }], ['server_now', {}],
+      ['public_interns', { p_class_name: '101' }], ['public_director_sign_in', { p_token: 'x', p_pin: PIN }], ['list_directors', {}], ['set_roster_public', { p_value: true }], ['server_now', {}],
     ] as const) expect((await anon.rpc(fn, args)).error, fn).toBeTruthy()
     expect((await anon.auth.signUp({ email: 'x@example.test', password })).error).toBeTruthy()
     const { error } = await admin.from('interns').select('*')
@@ -100,20 +111,46 @@ describe.skipIf(!url)('本機 Supabase', () => {
     expect(codes.filter((c) => c === 429)).toHaveLength(4)
   })
 
-  it('只有主任帳號能登入後台', async () => {
-    await expect(server.signIn(accounts.director, 'wrong-password')).rejects.toThrow('帳號或密碼不正確')
-    await expect(server.signIn(accounts.stranger, password)).rejects.toThrow('沒有主任權限')
+  it('沒有綁定的裝置與一般帳號不能進入後台', async () => {
+    expect(server.isActivated()).toBe(false)
+    await expect(server.signIn(PIN)).rejects.toThrow('需要重新啟用')
+    await expect(server.activate('AAAA-AAAA', PIN)).rejects.toThrow('啟用碼不正確或已過期')
+    const probe = await post({ action: 'director_sign_in', token: 'a'.repeat(64), pin: PIN })
+    expect(await probe.json()).toEqual({ revoked: true })
     const stranger = createClient(url, publicKey, { auth: { persistSession: false } })
     await stranger.auth.signInWithPassword({ email: accounts.stranger, password })
     expect((await stranger.from('interns').select('*')).data).toEqual([])
     expect((await stranger.rpc('set_roster_public', { p_value: false })).error?.code).toBe('42501')
   })
 
+  it('主任以啟用碼綁定，之後用 6 碼登入；停用後立即失效', async () => {
+    const { createSupabaseServer } = await import('../../src/services/supabaseServer')
+    const code = await firstCode('主任一')
+    const first = server.director(await server.activate(code, PIN))
+    expect((await first.load()).directors.map((d) => [d.title, d.devices, d.self]).sort()).toEqual([['主任一', 1, true], ['主任三', 0, false], ['主任二', 0, false]])
+    await expect(server.signIn('000001')).rejects.toThrow('還可以試 4 次')
+
+    // 第二位主任的手機：各自的憑證與登入狀態
+    const other = (await first.load()).directors.find((d) => d.title === '主任二')!
+    const mine = new Map(storage)
+    storage.clear()
+    const phone = createSupabaseServer()
+    const second = phone.director(await phone.activate(await first.issueActivation(other.id), '730518'))
+    expect((await second.load()).directors.find((d) => d.self)).toMatchObject({ title: '主任二' })
+    await second.renameDirector(other.id, '教務主任')
+    await first.revokeDevices(other.id)
+    await expect(second.load()).rejects.toThrow('登入已失效')
+    await expect(phone.signIn('730518')).rejects.toThrow('需要重新啟用')
+    expect(phone.isActivated()).toBe(false)
+    const { audit } = await first.load()
+    expect(audit[0]).toMatchObject({ actor: '主任一', item: '停用教務主任的手機' })
+    expect(audit.map((a) => a.item)).toEqual(expect.arrayContaining(['更改主任職稱', '啟用教務主任的手機', '產生教務主任的啟用碼']))
+    storage.clear()
+    mine.forEach((v, k) => storage.set(k, v))
+  }, 30_000)
+
   it('主任登入後可管理，並即時收到其他裝置的簽到', async () => {
-    // directors 沒有任何 API 寫入途徑，只能由專案管理者以 SQL 新增
-    const { execFileSync } = await import('node:child_process')
-    execFileSync('docker', ['exec', 'supabase_db_rollcallgo', 'psql', '-U', 'postgres', '-qc', `insert into public.directors values ('${ids[0]}')`])
-    const token = await server.signIn(accounts.director, password)
+    const token = await server.signIn(PIN)
     const api = server.director(token)
     let snapshot = await api.load()
     expect(snapshot.environment).toBe('test')
@@ -122,7 +159,7 @@ describe.skipIf(!url)('本機 Supabase', () => {
 
     expect(snapshot.pulse).toMatchObject({ responses: 1, average: null, messages: [{ body: '大家加油！' }] })
     await api.removeMessage(snapshot.pulse.messages[0]!.id)
-    expect((await api.load()).audit[0]).toMatchObject({ item: '移除一則留言', actor: '人事主任' })
+    expect((await api.load()).audit[0]).toMatchObject({ item: '移除一則留言', actor: '主任一' })
 
     const status: boolean[] = []
     let changes = 0

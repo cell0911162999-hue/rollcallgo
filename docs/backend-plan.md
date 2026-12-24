@@ -1,13 +1,13 @@
 # 開發規格與後端規劃
 
 前端可建置為兩種版本：未設定 Supabase 時為原型（模擬後端與虛構資料），設定後為連線版。
-連線版已在本機 Supabase 實測，尚未連到任何雲端專案。雲端設定見[設定步驟](supabase-setup.md)。
+連線版已在本機 Supabase 實測，並部署到雲端測試專案（只含虛構資料）。雲端設定見[設定步驟](supabase-setup.md)。
 
 ## 優先順序
 
 | 級別 | 內容 | 原型狀態 |
 | --- | --- | --- |
-| P0 核心出勤與安全 | 免登入簽到、伺服器判定、重送防重複、RLS、稽核、資料最小化 | 完成，已在本機 Supabase 實測，尚未部署到雲端 |
+| P0 核心出勤與安全 | 免登入簽到、伺服器判定、重送防重複、RLS、稽核、資料最小化 | 完成，已在本機 Supabase 實測 |
 | P1 行政效率與體驗 | 手機版主任後台、即時更新、結案、報表、資料保存、PWA | 完成，已在本機 Supabase 實測 |
 | P2 遊戲化與紀念 | 實習旅程、徽章、語錄、結業畫面 | 完成，只存在本機 |
 
@@ -115,11 +115,24 @@
 | --- | --- | --- |
 | 匿名（anon） | 無任何資料表或函式權限 | 無 |
 | 主任（列於 `directors`） | 經 RLS 讀取 | 只能呼叫函式，每次檢查身分並寫入稽核 |
-| Edge Function（service_role） | `public_info`、`public_classes`、`public_interns` | `consume_rate_limit`、`public_check_in`、`public_mood`、`public_message` |
+| Edge Function（service_role） | `public_info`、`public_classes`、`public_interns` | `consume_rate_limit`、`public_check_in`、`public_mood`、`public_message`、`public_activate`、`public_director_sign_in` |
 
-- 主任使用 Supabase Auth 的帳號密碼，關閉公開註冊。登入嘗試次數由 Supabase Auth 依來源 IP 限制。建議啟用多因素驗證。
+- 主任登入見下節。關閉公開註冊。
 - 稽核紀錄只能新增，不能修改或刪除。
 - 測試與正式使用兩個 Supabase 專案，套用相同 migration。`app_environment` 標示所屬環境。
+
+## 主任登入
+
+三位主任權限相同，以職稱區分。平常只輸入 6 碼，不需 email。
+
+1. **啟用：** 輸入一次性啟用碼（8 碼，24 小時有效）並設定 6 碼。手機保存一組 256 位元隨機憑證。
+2. **每日：** 手機送出憑證與 6 碼，驗證後由 Edge Function 換發 Supabase 登入狀態。登入狀態只存在記憶體，關閉或重新整理即登出。
+3. **停用：** 連續輸錯 5 次會停用該手機。主任可在設定停用某位主任的全部手機，已開啟的畫面立即失效。
+
+- 6 碼只有一百萬種組合，不能單獨作為憑證，必須搭配手機上的隨機憑證。持有手機又知道 6 碼的人可以登入。
+- 資料庫只保存雜湊。每位主任有各自的隱藏帳號，RLS 與稽核才能分辨操作人員。帳號沒有密碼，識別用的 email 為隨機值，不會寄信。
+- 第一組啟用碼由專案管理者在 SQL Editor 產生，之後由主任互相產生。
+- 稽核記錄啟用、停用與產生啟用碼，不含任何代碼。
 
 ## Edge Function
 
@@ -138,8 +151,7 @@
 
 ## 尚未處理
 
-- 建立雲端測試專案並部署（須由專案擁有者操作）
-- 主任登入的多因素驗證畫面
+- 正式專案的建立與部署
 - iOS Safari、Android Chrome、LINE 內建瀏覽器與已安裝 PWA 的實機測試
 - 個資告知同意書與保存期限，須由學校決定
 - GitHub Pages 正式部署

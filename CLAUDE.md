@@ -16,7 +16,8 @@ School: Taipei Municipal Minzu Elementary School (configurable).
 
 ## Roles
 - Intern: check in without an account (select class and name). No access to attendance history.
-- Director: sign in with a separate administrator account; manage classes, roster, attendance, schedules, reports,
+- Director: three directors with identical permissions, shown by job title. Each enters a personal 6-digit code on an
+  activated phone; no email or account name. Manage classes, roster, attendance, schedules, reports,
   and data retention
 
 ## Requirements
@@ -40,7 +41,7 @@ School: Taipei Municipal Minzu Elementary School (configurable).
 ## Backend Connection
 - The build picks one backend: prototype (mock, fictional data) without environment variables, or Supabase with them.
   Never mix them, and never bundle mock data into a connected build.
-- Anonymous requests go only through the public-api Edge Function. anon has no table or function privileges, and
+- Anonymous requests, including director sign-in, go only through the public-api Edge Function. anon has no table or function privileges, and
   service_role may only execute the public_* functions.
 - The front end may contain only the project URL and the publishable key. The build rejects secret keys.
 - A 4xx response means not accepted. No response or a 5xx means unknown: ask the user to retry with the same request id.
@@ -66,6 +67,16 @@ RollCall GO! has no contact-management function. This replaces every earlier con
 - Never set an automatic deletion date. The director decides the retention period.
 - Never remove data or columns from a live database without the director's explicit approval.
   Follow docs/data-minimization-migration.md.
+
+## Director Sign-in
+This replaces the earlier administrator email and password. Do not reintroduce them.
+- A phone is activated once with a one-time code (8 characters, 24 hours) that belongs to one director; the director
+  then sets a 6-digit code. Daily use needs only the 6 digits.
+- The 6 digits work only together with the random token stored on that phone. Never accept them on their own.
+- Five wrong attempts in a row disable that phone. Revoking a director's phones ends open sessions at once.
+- Store only hashes of the activation code, device token, and 6 digits. Never log or show them again.
+- Each director has a separate hidden Supabase account so that RLS and the audit log know who acted.
+- The project owner issues the first activation code in the SQL Editor; after that directors issue them in settings.
 
 ## Intern Check-in (No Login)
 Trust-based attendance; ease of use comes first. This replaces all earlier Google OAuth,

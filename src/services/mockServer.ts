@@ -4,14 +4,16 @@ import {
 } from '../domain/attendance'
 import { briefing } from '../domain/briefing'
 import { MIN_MOOD_RESPONSES, validateMessage } from '../domain/mood'
+import { validatePin } from '../domain/pin'
 import { validateDraft } from '../domain/roster'
 import { toDateString } from '../domain/time'
 import type { AdjustedStatus, AttendanceRecord, AuditEntry, InternDraft, Pulse } from '../domain/types'
-import { DELETE_PHRASE, NetworkError, SessionError, type Demo, type DirectorApi, type PublicApi, type RealtimeListener, type Server } from './api'
+import { DELETE_PHRASE, DeviceRevokedError, NetworkError, SessionError, type Demo, type DirectorApi, type PublicApi, type RealtimeListener, type Server } from './api'
 import { clock } from './clock'
 import { RateLimiter } from './rateLimiter'
 
-const DEMO_ACCOUNT = 'demo-admin'
+const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+const MAX_FAILURES = 5
 
 function randomToken(bytes: number): string {
   return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/[+/=]/g, '')
@@ -29,8 +31,11 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
   const moodDone = new Set<string>()
   const messageDone = new Set<string>()
   let seq = 0
-  let password: string | null = null
-  const sessions = new Set<string>()
+  /** 權杖對應的主任識別碼 */
+  const sessions = new Map<string, string>()
+  const activations = new Map<string, { code: string; expiresAt: number }>()
+  /** 這個分頁所代表的裝置；正式版的憑證存在手機，資料庫只有雜湊 */
+  let device: { directorId: string; pin: string; failures: number } | null = null
   const listeners = new Set<RealtimeListener>()
   let connected = true
   const changed = () => { if (connected) listeners.forEach((l) => l.onChange()) }
@@ -39,7 +44,6 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
     listeners.forEach((l) => l.onStatus(value))
   }
   const checkIns = new RateLimiter(10, 60_000, realClock)
-  const signIns = new RateLimiter(5, 15 * 60_000, realClock)
 
   function audit(actor: string, item: string, detail: Pick<AuditEntry, 'internId' | 'date' | 'reason'> = {}) {
     db.audit.unshift({ id: `audit-${++seq}`, at: now().toISOString(), actor, item, ...detail })
@@ -137,7 +141,24 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
     },
   }
 
-  const DIRECTOR = '人事主任'
+  /** 目前操作者的職稱，每次呼叫前由權杖決定 */
+  let DIRECTOR = ''
+  const titleOf = (id: string) => db.directors.find((d) => d.id === id)?.title ?? '主任'
+  function findDirector(id: string) {
+    const target = db.directors.find((d) => d.id === id)
+    if (!target) throw new Error('找不到這位主任')
+    return target
+  }
+  function issueCode(directorId: string) {
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => CODE_CHARS[b & 31]).join('')
+    activations.set(directorId, { code, expiresAt: realClock() + 24 * 3600_000 })
+    return `${code.slice(0, 4)}-${code.slice(4)}`
+  }
+  function openSession(directorId: string) {
+    const token = randomToken(32)
+    sessions.set(token, directorId)
+    return token
+  }
 
   function requireWritable() {
     if (db.retention.archivedAt) throw new Error('資料已封存，請先到設定解除封存')
@@ -174,6 +195,28 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
   }
 
   const directorMethods: DirectorApi = {
+    async issueActivation(id) {
+      const { title } = findDirector(id)
+      audit(DIRECTOR, `產生${title}的啟用碼`)
+      return issueCode(id)
+    },
+    async renameDirector(id, title) {
+      const target = findDirector(id)
+      const next = title.trim()
+      if (!next || next.length > 20 || /@|\d{4}/.test(next)) throw new Error('職稱請在 20 字以內，且不要包含電話或帳號')
+      if (db.directors.some((d) => d !== target && d.title === next)) throw new Error('已有相同的職稱')
+      if (target.title === next) return
+      target.title = next
+      audit(DIRECTOR, '更改主任職稱')
+    },
+    async revokeDevices(id) {
+      const target = findDirector(id)
+      target.devices = 0
+      activations.delete(id)
+      if (device?.directorId === id) device = null
+      for (const [token, owner] of sessions) if (owner === id) sessions.delete(token)
+      audit(DIRECTOR, `停用${target.title}的手機`)
+    },
     async load() {
       return structuredClone({ ...db, pulse: pulseToday() })
     },
@@ -268,11 +311,10 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       await publicApi.checkIn({ internId: next.intern.id, requestId: crypto.randomUUID() })
       return next.intern.name
     },
-    async issueCredentials() {
-      password = randomToken(12)
-      sessions.clear()
-      signIns.reset(DEMO_ACCOUNT)
-      return { account: DEMO_ACCOUNT, password }
+    issueActivation() {
+      let pin: string
+      do pin = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0'); while (validatePin(pin))
+      return { code: issueCode(db.directors[0]!.id), pin }
     },
   }
 
@@ -305,18 +347,33 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       sendMood: (id, score) => unstable(() => publicApi.sendMood(id, score)),
       sendMessage: (id, body) => unstable(() => publicApi.sendMessage(id, body)),
     },
-    async signIn(account, attempt) {
-      const key = account.trim().toLowerCase()
-      const wait = signIns.waitMinutes(key)
-      if (wait) throw new Error(`嘗試次數過多，請 ${wait} 分鐘後再試`)
-      if (!password || key !== DEMO_ACCOUNT || attempt !== password) {
-        signIns.hit(key)
-        throw new Error('帳號或密碼不正確')
+    isActivated: () => device !== null,
+    async activate(code, pin) {
+      const error = validatePin(pin)
+      if (error) throw new Error(error)
+      const plain = code.toUpperCase().replace(/[^0-9A-Z]/g, '')
+      const found = [...activations].find(([, a]) => a.code === plain && a.expiresAt > realClock())
+      if (!found) throw new Error('啟用碼不正確或已過期')
+      const [directorId] = found
+      activations.delete(directorId)
+      device = { directorId, pin, failures: 0 }
+      findDirector(directorId).devices++
+      audit(titleOf(directorId), `啟用${titleOf(directorId)}的手機`)
+      return openSession(directorId)
+    },
+    async signIn(pin) {
+      if (!device) throw new DeviceRevokedError()
+      if (pin === device.pin) {
+        device.failures = 0
+        return openSession(device.directorId)
       }
-      signIns.reset(key)
-      const token = randomToken(32)
-      sessions.add(token)
-      return token
+      const left = MAX_FAILURES - ++device.failures
+      if (left > 0) throw new Error(`6 碼不正確，還可以試 ${left} 次`)
+      const { directorId } = device
+      device = null
+      findDirector(directorId).devices--
+      audit(titleOf(directorId), `${titleOf(directorId)}連續輸錯 6 碼，停用該手機`)
+      throw new DeviceRevokedError()
     },
     async signOut(token) {
       sessions.delete(token)
@@ -324,7 +381,10 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
     director(token) {
       return new Proxy(directorMethods, {
         get: (target, name: keyof DirectorApi) => async (...args: unknown[]) => {
-          if (!sessions.has(token)) throw new SessionError('登入已失效，請重新登入')
+          const owner = sessions.get(token)
+          if (!owner) throw new SessionError('登入已失效，請重新輸入 6 碼')
+          DIRECTOR = titleOf(owner)
+          if (name === 'load') return structuredClone({ ...db, pulse: pulseToday(), directors: db.directors.map((d) => ({ ...d, self: d.id === owner })) })
           return (target[name] as (...a: unknown[]) => Promise<unknown>)(...args)
         },
       })

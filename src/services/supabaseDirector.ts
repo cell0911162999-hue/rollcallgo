@@ -1,15 +1,17 @@
 import { createClient, type PostgrestError, type RealtimeChannel } from '@supabase/supabase-js'
 import { supabaseConfig } from '../config/env'
 import type { AppMode, AttendanceRecord, Pulse } from '../domain/types'
-import { NetworkError, SessionError, type DirectorApi, type DirectorBackend, type RealtimeListener } from './api'
-import { toAuditEntry, type AuditRow } from './auditText'
+import { DeviceRevokedError, NetworkError, SessionError, type DirectorApi, type DirectorBackend, type RealtimeListener } from './api'
+import { toAuditEntry, type AuditRow, type DirectorRow } from './auditText'
 import { clock } from './clock'
+import { directorDevice } from './deviceStorage'
+import { call } from './supabasePublic'
 
 const PAGE = 1000
 /** 即時通知萬一漏失時的保險 */
 const REFRESH_MS = 60_000
 const TABLES = ['attendance_records', 'day_closures', 'interns', 'settings'] as const
-const NOT_DIRECTOR = '登入已失效，或這個帳號沒有主任權限，請重新登入'
+const NOT_DIRECTOR = '登入已失效，請重新輸入 6 碼'
 
 interface Failure { code?: string; message: string }
 
@@ -57,10 +59,11 @@ export function createDirectorBackend(): DirectorBackend {
 
   const api: DirectorApi = {
     async load() {
-      const [environment, settings, interns, records, closures, audit, now, pulse] = await Promise.all([
+      const [environment, settings, interns, records, closures, audit, now, pulse, directors] = await Promise.all([
         all<{ name: AppMode }>('app_environment', 'name'), all<SettingsRow>('settings', 'singleton'),
         all<InternRow>('interns', 'id'), all<RecordRow>('attendance_records', 'id'),
         all<ClosureRow>('day_closures', 'date'), all<AuditRow>('audit_log', 'id', false), rpc('server_now'), rpc('day_pulse'),
+        rpc('list_directors') as Promise<DirectorRow[]>,
       ])
       const s = settings[0]
       // 權限被收回時 RLS 只會回傳空資料，不能當成「名冊是空的」
@@ -80,7 +83,8 @@ export function createDirectorBackend(): DirectorBackend {
           source: r.source, createdAt: r.created_at, updatedAt: r.updated_at,
         })),
         closures: closures.map((c) => ({ date: c.date, closedAt: c.closed_at, unresolved: c.unresolved })),
-        audit: audit.map(toAuditEntry),
+        audit: audit.map((row) => toAuditEntry(row, directors)),
+        directors: directors.map(({ id, title, devices, self }) => ({ id, title, devices, self })),
         pulse: pulse as Pulse,
       }
     },
@@ -102,6 +106,9 @@ export function createDirectorBackend(): DirectorBackend {
     async closeDay(acknowledge) { await rpc('close_day', { p_acknowledge: acknowledge }) },
     async setRosterPublic(value) { await rpc('set_roster_public', { p_value: value }) },
     async setArchived(value) { await rpc('set_archived', { p_value: value }) },
+    issueActivation: async (id) => await rpc('issue_activation', { p_director_id: id }) as string,
+    async renameDirector(id, title) { await rpc('rename_director', { p_director_id: id, p_title: title }) },
+    async revokeDevices(id) { await rpc('revoke_devices', { p_director_id: id }) },
     async deleteInternshipData(backup, confirmation) {
       await rpc('delete_internship_data', { p_backup_confirmed: backup, p_confirmation: confirmation })
     },
@@ -138,24 +145,37 @@ export function createDirectorBackend(): DirectorBackend {
       if (channel === next && status !== 'SUBSCRIBED') listener?.onStatus(false)
     })
   }
+  let pendingToken: string | undefined
+  /** 以一次性憑證換取登入狀態 */
+  async function start(tokenHash: string) {
+    const { error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' })
+    if (error) throw error.status && error.status < 500 ? new Error('登入沒有完成，請再試一次') : new NetworkError()
+    return 'supabase'
+  }
   /** 手機切到背景時系統可能中止連線，回到前景即重新讀取 */
   const onVisible = () => { if (document.visibilityState === 'visible') changed() }
 
   return {
     api,
-    async signIn(account, password) {
-      const { error } = await client.auth.signInWithPassword({ email: account.trim(), password })
-      if (error) {
-        if (error.status === 429) throw new Error('嘗試次數過多，請稍後再試')
-        if (!error.status || error.status >= 500) throw new NetworkError()
-        throw new Error(error.code === 'invalid_credentials' ? '帳號或密碼不正確' : '目前無法登入，請洽系統管理者')
+    async activate(code, pin) {
+      // 沒收到回應時沿用同一憑證重送，後端會回傳原結果
+      pendingToken ??= Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('')
+      const result = await call<{ token_hash: string }>('director_activate', { code, pin, token: pendingToken })
+      directorDevice.save(pendingToken)
+      const session = await start(result.token_hash)
+      pendingToken = undefined
+      return session
+    },
+    async signIn(pin) {
+      const token = directorDevice.read()
+      if (!token) throw new DeviceRevokedError()
+      const result = await call<{ token_hash?: string; revoked?: boolean; remaining?: number }>('director_sign_in', { token, pin })
+      if (result.revoked) {
+        directorDevice.clear()
+        throw new DeviceRevokedError()
       }
-      const { data } = await client.from('directors').select('user_id').limit(1)
-      if (!data?.length) {
-        await client.auth.signOut({ scope: 'local' })
-        throw new Error('這個帳號沒有主任權限')
-      }
-      return 'supabase'
+      if (!result.token_hash) throw new Error(`6 碼不正確，還可以試 ${result.remaining} 次`)
+      return start(result.token_hash)
     },
     async signOut() {
       listener = null
