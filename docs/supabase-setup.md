@@ -19,7 +19,8 @@
 1. `supabase/migrations/20261224000100_schema.sql`
 2. `supabase/migrations/20261224000200_security.sql`
 3. `supabase/migrations/20261224000300_functions.sql`
-4. `supabase/seed.sql`（虛構資料，**只用於測試專案**）
+4. `supabase/migrations/20261224000400_service_role.sql`
+5. `supabase/seed.sql`（虛構資料，**只用於測試專案**）
 
 ## 3. 關閉註冊並建立主任帳號
 

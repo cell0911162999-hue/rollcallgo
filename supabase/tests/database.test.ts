@@ -27,8 +27,8 @@ beforeAll(async () => {
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role;
     grant execute on function auth.uid() to anon, authenticated;
-    alter default privileges in schema public grant all on tables to anon, authenticated;
-    alter default privileges in schema public grant all on functions to anon, authenticated;
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
     create publication supabase_realtime;
   `)
   for (const file of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(file, dir), 'utf8'))
@@ -78,6 +78,17 @@ async function openToday() {
   await db.exec(`update public.settings set makeup_days = array['${d}'::date], end_date = greatest(end_date, '${d}'::date)`)
   return d
 }
+
+describe('後端角色的權限', () => {
+  it('service_role 只能執行 public_* 與頻率限制，且不能讀寫資料表', async () => {
+    const allowed = await rows(`select p.proname from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+      and has_function_privilege('service_role', p.oid, 'execute') order by 1`)
+    expect(allowed.map((r) => r.proname)).toEqual([
+      'consume_rate_limit', 'public_check_in', 'public_classes', 'public_info', 'public_interns', 'public_message', 'public_mood'])
+    expect(await rows(`select 1 from pg_class c where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace
+      and has_table_privilege('service_role', c.oid, 'select, insert, update, delete')`)).toEqual([])
+  })
+})
 
 describe('RLS', () => {
   it('所有 public 資料表都啟用 RLS', async () => {
