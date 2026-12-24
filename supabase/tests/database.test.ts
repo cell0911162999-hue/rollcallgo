@@ -137,6 +137,19 @@ describe('簽到', () => {
     await fails(`select private.check_in_at($1, 'NaN', 121.55, 10, $2)`, /格式不正確/, [A, at('07:30')])
     await fails(`select private.check_in_at($1, 25.05, 121.55, 'Infinity', $2)`, /格式不正確/, [A, at('07:30')])
   })
+  it('定位異常可由校內簽到取代一次，稽核保留原紀錄', async () => {
+    const again = 'select private.check_in_at($1, $2, 121.55, 10, $3)'
+    await checkInAt('07:45', 25.06)
+    await fails(again, /已有出勤紀錄/, [A, 25.07, at('07:46')])
+    expect((await checkInAt('07:55'))[0]).toMatchObject({ status: 'late', distance_m: 0, note: null })
+    await fails(again, /已有出勤紀錄/, [A, 25.05, at('07:56')])
+    expect(await rows('select * from public.attendance_records')).toHaveLength(1)
+    expect((await rows(`select old_data ->> 'status' as s from public.audit_log order by id desc limit 1`))[0]!.s).toBe('gps_issue')
+  })
+  it('請假不會被簽到取代', async () => {
+    await db.query(`insert into public.attendance_records (intern_id, date, status) values ($1, '2027-03-24', 'leave')`, [A])
+    await fails('select private.check_in_at($1, 25.05, 121.55, 10, $2)', /已有出勤紀錄/, [A, at('07:30')])
+  })
   it('同日不可重複簽到', async () => {
     await checkInAt('07:30')
     await fails('select private.check_in_at($1, 25.05, 121.55, 10, $2)', /已有出勤紀錄/, [A, at('07:31')])

@@ -53,6 +53,18 @@ it.each(['out_of_range', 'low_accuracy', 'denied'] as const)('定位 %s 記為�
   expect(await server.public.checkIn(missingId, LOCATION_SCENARIOS[key].location)).toEqual({ status: 'gps_issue', checkedInAt: now.toISOString() })
   expect((await api.load()).records.at(-1)!.note).toBeTruthy()
 })
+it('定位異常可在校內重新簽到一次，以新時間判定並留下異動紀錄', async () => {
+  now = taipeiDate(DEMO_DATE, '07:45')
+  const far = LOCATION_SCENARIOS.out_of_range.location
+  await server.public.checkIn(missingId, far)
+  await expect(server.public.checkIn(missingId, null)).rejects.toThrow('已有出勤紀錄')
+  now = taipeiDate(DEMO_DATE, '07:55')
+  expect(await server.public.checkIn(missingId, good)).toEqual({ status: 'late', checkedInAt: now.toISOString() })
+  await expect(server.public.checkIn(missingId, good)).rejects.toThrow('已有出勤紀錄')
+  const { records, audit } = await api.load()
+  expect(records.filter((r) => r.internId === missingId && r.date === DEMO_DATE)).toHaveLength(1)
+  expect(audit[0]).toMatchObject({ summary: '陳柏睿 重新簽到，定位異常改為遲到', reason: expect.stringContaining('07:45') })
+})
 it('時段外、非實習日與不合理座標拒絕', async () => {
   await expect(server.public.checkIn(missingId, { latitude: NaN, longitude: 0, accuracyM: 1 })).rejects.toThrow('格式')
   now = taipeiDate(DEMO_DATE, '09:00')

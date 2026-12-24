@@ -3,7 +3,7 @@ import {
   buildRows, checkInStatus, evaluateLocation, isInternshipDay, isOnRoster, MAX_REASON, STATUS_LABEL, validateSettings, windowState,
 } from '../domain/attendance'
 import { validateDraft } from '../domain/roster'
-import { formatShortDate, toDateString } from '../domain/time'
+import { formatShortDate, toDateString, toTimeString } from '../domain/time'
 import type { AdjustedStatus, AttendanceRecord, Intern, InternDraft, Snapshot } from '../domain/types'
 import { SessionError, type CheckInReceipt, type DirectorApi, type PublicApi, type Server } from './api'
 import { RateLimiter } from './rateLimiter'
@@ -68,20 +68,25 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
 
       const index = db.records.findIndex((r) => r.internId === internId && r.date === date)
       const previous = db.records[index]
-      // 不透露既有紀錄是簽到、請假或其他狀態
-      if (previous && (!previous.checkInAt || new Date(previous.checkInAt) <= at)) {
-        throw new Error('今日已有出勤紀錄，不需重複簽到。如有疑問請洽人事主任')
+      const { ok, reason, gps } = evaluateLocation(location, db.settings)
+      // 模擬時間往回調時，會留下「未來」的模擬紀錄，視為不存在
+      const existing = previous && (!previous.checkInAt || new Date(previous.checkInAt) <= at) ? previous : undefined
+      // 定位異常可由一次定位正常的簽到取代；其餘一律拒絕，且訊息不透露既有狀態
+      if (existing && !(existing.status === 'gps_issue' && ok)) {
+        throw new Error('今日已有出勤紀錄，不需重複簽到。若先前定位異常，請在校內重新簽到，或洽人事主任')
       }
-      // 模擬時間往回調時，會留下「未來」的模擬紀錄，直接取代
       if (previous) db.records.splice(index, 1)
 
-      const { ok, reason, gps } = evaluateLocation(location, db.settings)
       const status = checkInStatus(state, ok) as CheckInReceipt['status']
       const record: AttendanceRecord = {
         id: `${internId}-${date}`, internId, date, status, checkInAt: at.toISOString(), gps, note: ok ? undefined : reason,
       }
       db.records.push(record)
-      audit('免登入簽到', `${intern.name} 簽到，記為${STATUS_LABEL[status]}`, record.note)
+      audit(
+        '免登入簽到',
+        `${intern.name} ${existing ? '重新簽到，定位異常改為' : '簽到，記為'}${STATUS_LABEL[status]}`,
+        existing ? `取代 ${toTimeString(new Date(existing.checkInAt!))} 的紀錄（${existing.note}）` : record.note,
+      )
       return { status, checkedInAt: at.toISOString() }
     },
   }

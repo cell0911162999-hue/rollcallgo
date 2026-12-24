@@ -46,7 +46,8 @@ personal account, and sign-in code designs. Do not reintroduce them.
   never as a verified identity.
 - Request GPS position and accuracy when the check-in button is pressed.
 - The backend validates internship date, check-in window, and location range, and records server time.
-- Allow one official check-in record per person per day.
+- Allow one official check-in record per person per day. Only exception: a location-issue record
+  may be replaced by a later check-in within range on the same day; keep the original in the audit log.
 - After check-in, show a success message and the time of that check-in only.
 - Do not offer attendance history or reveal anyone's existing status on the public side.
 

@@ -107,10 +107,12 @@ export function CheckInPage() {
             <p className="receipt-who"><ClassPlaque name={done.className} /><strong>{done.name}</strong></p>
             <p>
               {done.receipt.status === 'gps_issue'
-                ? '簽到時間已保留。這次的定位無法確認在學校範圍內，請向人事主任說明。'
+                ? '這次的定位無法確認在學校範圍內。請在校內開啟定位後重新簽到，或向人事主任說明。'
                 : `記為${STATUS_LABEL[done.receipt.status]}。`}
             </p>
-            <button type="button" className="button secondary large" onClick={() => { setDone(null); setError(null) }}>回到簽到頁</button>
+            <button type="button" className="button secondary large" onClick={() => { setDone(null); setError(null) }}>
+              {done.receipt.status === 'gps_issue' ? '重新簽到' : '回到簽到頁'}
+            </button>
           </section>
         ) : (
           <form className="check-in-form" onSubmit={submit} noValidate>

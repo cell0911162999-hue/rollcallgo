@@ -83,9 +83,13 @@ begin
           when v_time > s.on_time_until then 'late' else 'present' end)::public.attendance_status,
     p_at, v_distance, v_accuracy, v_problem
   )
-  on conflict (intern_id, date) do nothing
+  -- 每日一筆。唯一例外：定位異常可由一次定位正常的簽到取代，原內容由稽核保留
+  on conflict (intern_id, date) do update set
+    status = excluded.status, check_in_at = excluded.check_in_at,
+    distance_m = excluded.distance_m, accuracy_m = excluded.accuracy_m, note = excluded.note
+  where attendance_records.status = 'gps_issue' and excluded.status <> 'gps_issue'
   returning * into v_record;
-  if v_record.id is null then raise exception '今日已有出勤紀錄，不需重複簽到。如有疑問請洽人事主任'; end if;
+  if v_record.id is null then raise exception '今日已有出勤紀錄，不需重複簽到。若先前定位異常，請在校內重新簽到，或洽人事主任'; end if;
   return v_record;
 end $$;
 
