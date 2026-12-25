@@ -371,3 +371,33 @@ describe('心情與留言', () => {
     for (const t of ['day_moods', 'day_messages', 'day_participation']) expect(await rows(`select * from private.${t}`), t).toEqual([])
   })
 })
+
+describe('正式專案的全新安裝', () => {
+  let fresh: PGlite
+  beforeAll(async () => {
+    fresh = new PGlite()
+    await fresh.exec(`
+      create role anon; create role authenticated; create role service_role;
+      create schema auth;
+      create table auth.users (id uuid primary key);
+      create table auth.sessions (id uuid primary key, user_id uuid);
+      create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+      create function auth.jwt() returns jsonb language sql stable as $$ select null::jsonb $$;
+    `)
+    for (const file of readdirSync(dir).sort()) await fresh.exec(readFileSync(new URL(file, dir), 'utf8'))
+    await fresh.exec(`update public.app_environment set name = 'official'`)
+  }, 30_000)
+  const one = async (sql: string) => (await fresh.query<Record<string, unknown>>(sql)).rows[0]
+
+  it('名冊與紀錄是空的，姓名選單關閉，期間為十五個實習日', async () => {
+    expect(await one(`select (select count(*)::int from public.interns) i, (select count(*)::int from public.attendance_records) a,
+      (select count(*)::int from public.directors) d, (select roster_public from public.settings) r`)).toEqual({ i: 0, a: 0, d: 0, r: false })
+    const info = (await one('select public.public_info() as v'))!.v as { environment: string; days: string[] }
+    expect(info.environment).toBe('official')
+    expect([info.days.length, info.days[0], info.days.at(-1)]).toEqual([15, '2027-03-15', '2027-04-02'])
+    expect((await fresh.query('select * from public.public_classes()')).rows).toEqual([])
+  })
+  it('拒絕匯入虛構資料', async () => {
+    await expect(fresh.exec(readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'))).rejects.toThrow('不是測試環境')
+  })
+})

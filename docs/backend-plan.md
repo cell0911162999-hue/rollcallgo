@@ -141,7 +141,7 @@
 
 ## 尚未處理
 
-- 正式專案的建立與部署
+- 正式專案的建立與部署，見[正式上線步驟](go-live.md)
 - iOS Safari、Android Chrome、LINE 內建瀏覽器與已安裝 PWA 的實機測試
 - 個資告知同意書與保存期限，須由學校決定
-- GitHub Pages 正式部署
+- GitHub Pages 改連正式專案

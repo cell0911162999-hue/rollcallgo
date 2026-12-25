@@ -62,8 +62,4 @@ insert into public.directors select id from auth.users where email = 'director@r
 - 未登入時，直接查詢資料表應被拒絕。
 - 確認頻率限制依使用者來源計數：不同網路的裝置不應互相影響。
 
-## 正式專案另需
-
-- 執行 `update public.app_environment set name = 'official';`，並且不執行 `seed.sql`。
-- 確認方案。免費專案閒置一段時間會自動暫停，實習開始前須確認專案運作中，並了解備份方式。
-- 姓名選單預設關閉。取得本人同意後，由主任在設定頁開啟。
+正式專案的建立與上線時程見[正式上線步驟](go-live.md)。
