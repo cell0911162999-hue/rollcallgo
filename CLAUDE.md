@@ -159,6 +159,16 @@ daily attendance entirely from a phone.
   can be turned off on the journey page. iOS browsers do not support web vibration.
 - Gamification must not compromise security, accuracy, or ease of use.
 
+## Our Little Garden (P2, in development)
+Each intern may choose one of eight flowers; a confirmed check-in waters it. Everyone's flowers bloom on the last day.
+- Status: art prototype only, at #/garden-preview in the prototype build. It must not reach a connected build until approved.
+- Always optional and after 簽到成功. It never delays, blocks, or changes attendance, and never appears on the intern home.
+- The garden is the only place where decorative illustrations are allowed. Director pages stay minimal.
+- The shared garden follows the internship calendar. It never shows names, classes, headcounts, who checked in, or gaps.
+  No withering, rankings, streaks, or everyone-is-here messages.
+- Original inline SVG only: no emoji, external images, or animation libraries. Respect reduced motion.
+- The keepsake image is made in the browser and holds only the garden, school, and dates.
+
 ## Priorities
 - P0: core attendance and security. P1: administrative efficiency and user experience.
   P2: gamification and commemorative features.

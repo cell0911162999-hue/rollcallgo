@@ -1,4 +1,4 @@
-import { weekday } from './time'
+import { weekday, weekIndex } from './time'
 import type { DateString } from './types'
 
 /**
@@ -79,14 +79,12 @@ function milestoneQuote(date: DateString, days: DateString[]): string | undefine
   const day = days.indexOf(date) + 1
   const total = days.length
   const first = (dow: number) => days.find((d) => weekday(d) === dow) === date
-  /** 以星期一為始的週次 */
-  const week = (d: DateString) => Math.floor((Date.parse(d) / 86_400_000 + 3) / 7)
-  const weekNumber = week(date) - week(days[0]!) + 1
+  const weekNumber = weekIndex(date) - weekIndex(days[0]!) + 1
   if (day === total) return '恭喜全劇終！教育之路，未完待續。'
   if (day === total - 1) return '再一次早起，就能完成這項史詩任務。'
   if (day === 1) return '歡迎進入教育實境秀！'
   if (day * 2 > total && (day - 1) * 2 <= total) return '恭喜！你的實習進度已突破 50%。'
-  if (week(date) === week(days.at(-1)!) && week(days[day - 2]!) !== week(date)) return '最終章開啟，請珍惜剩下的早起時光。'
+  if (weekIndex(date) === weekIndex(days.at(-1)!) && weekIndex(days[day - 2]!) !== weekIndex(date)) return '最終章開啟，請珍惜剩下的早起時光。'
   if (weekNumber === 2 && weekday(date) === 1) return '歡迎回鍋，教育副本第二章已開啟。'
   if (first(3)) return '星期三了，星期五正在向你招手。'
   if (first(5)) return '恭喜完成新手村！'

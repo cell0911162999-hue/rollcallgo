@@ -1,0 +1,50 @@
+/* 花園專用，樣式都限定在 .garden 內。插畫顏色寫在 SVG 屬性，匯出圖片才會保留 */
+.public > main.garden { display: grid; gap: 40px; max-width: 480px; margin-top: 16px; }
+.garden > * { min-width: 0; }
+.garden header { text-align: center; }
+.garden header p, .garden .garden-caption { color: var(--muted); }
+.garden h2 { font-size: 1.25rem; text-align: center; }
+.garden .plant { display: block; width: 100%; height: auto; overflow: visible; }
+.garden section { display: grid; gap: 16px; }
+.garden form { display: grid; gap: 8px; }
+.garden form > .button { margin-top: 8px; }
+.garden .hint, .garden .skipped { text-align: center; }
+
+.garden .seeds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.garden .seeds legend { width: 100%; margin-bottom: 16px; font-size: 1.25rem; font-weight: 600; text-align: center; }
+.garden .seeds label { position: relative; cursor: pointer; }
+.garden .seeds input { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; }
+.garden .seeds label > span { display: grid; justify-items: center; height: 100%; padding: 16px 8px; border: 2px solid transparent; border-radius: 16px; background: #f4f6ec; }
+.garden .seeds .plant { width: 96px; }
+.garden .seeds strong { margin-top: 8px; font-weight: 600; }
+.garden .seeds small, .garden .seed-confirm small { color: #55625a; }
+.garden .seeds input:checked + span { border-color: var(--teal); background: #e9f0dc; }
+.garden .seeds input:focus-visible + span { outline: 3px solid #0891b2; outline-offset: 2px; }
+
+.garden .seed-confirm, .garden .my-plant { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.garden .seed-confirm .plant, .garden .my-plant .plant { width: 168px; }
+.garden .seed-confirm p { font-size: 1.25rem; font-weight: 600; }
+.garden .seed-confirm small { display: block; font-weight: 400; }
+
+.garden .garden-scene { display: block; width: 100%; height: auto; border-radius: 16px; }
+.garden .garden-caption { text-align: center; text-wrap: balance; }
+.garden .day-slider { display: grid; gap: 0; text-align: center; }
+.garden .day-slider input { min-height: 44px; padding: 0; border: 0; background: none; accent-color: var(--teal); }
+
+.garden .stage-grid { display: grid; gap: 8px; }
+.garden .stage-grid > div { display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); gap: 2px; align-items: center; justify-items: center; }
+.garden .stage-grid small { font-size: 0.75rem; color: var(--muted); }
+
+.garden .keepsake-card { display: grid; gap: 16px; }
+.garden .keepsake-card > svg, .garden .keepsake-card > img { display: block; width: 100%; height: auto; border-radius: 16px; }
+.garden .keepsake-card > svg { border: 1px solid var(--line); }
+
+/* 澆水：水滴落下、葉子輕晃，0.9 秒內結束 */
+.water-drops path { animation: water-drop 0.5s ease-in both; }
+.water-drops path:nth-child(2) { animation-delay: 0.12s; }
+.water-drops path:nth-child(3) { animation-delay: 0.05s; }
+.water-drops path:nth-child(4) { animation-delay: 0.18s; }
+.plant-sway { transform-origin: 48px 104px; animation: plant-sway 0.5s 0.4s ease-in-out; }
+@keyframes water-drop { from { transform: translateY(-8px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(84px); opacity: 0; } }
+@keyframes plant-sway { 30% { transform: rotate(-3deg); } 70% { transform: rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .water-drops { display: none; } .plant-sway { animation: none; } }

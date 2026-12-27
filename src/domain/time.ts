@@ -40,6 +40,9 @@ export function weekday(date: DateString): number {
   return new Date(`${date}T00:00:00Z`).getUTCDay()
 }
 
+/** 以星期一為始的週次，用於判斷兩個日期是否同週 */
+export const weekIndex = (date: DateString) => Math.floor((Date.parse(date) / 86_400_000 + 3) / 7)
+
 export function dateRange(from: DateString, to: DateString): DateString[] {
   const out: DateString[] = []
   // 上限避免使用者輸入極端日期時卡住瀏覽器

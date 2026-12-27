@@ -7,6 +7,11 @@ import { CheckInPage } from './pages/CheckInPage'
 const JourneyPage = lazy(() => import('./pages/JourneyPage').then((m) => ({ default: m.JourneyPage })))
 const DirectorApp = lazy(() => import('./pages/director/DirectorApp').then((m) => ({ default: m.DirectorApp })))
 
+/** 花園美術預覽只放進原型。連線版的環境變數有值，整段會在建置時移除 */
+const GardenPreviewPage = import.meta.env.VITE_SUPABASE_URL
+  ? null
+  : lazy(() => import('./pages/GardenPreviewPage').then((m) => ({ default: m.GardenPreviewPage })))
+
 export function App() {
   const { key } = useLocation()
   return (
@@ -16,6 +21,7 @@ export function App() {
           {/* key：在完成畫面點品牌名稱時，回到乾淨的首頁 */}
           <Route path="/" element={<CheckInPage key={key} />} />
           <Route path="/journey" element={<JourneyPage />} />
+          {GardenPreviewPage && <Route path="/garden-preview" element={<GardenPreviewPage />} />}
           <Route path="/director/*" element={<DirectorApp />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

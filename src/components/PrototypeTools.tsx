@@ -51,6 +51,7 @@ function Tools({ demo, onClose }: { demo: Demo; onClose(): void }) {
         <nav aria-label="切換畫面">
           <Link to="/" onClick={onClose}>實習生簽到</Link>
           <Link to="/journey" onClick={onClose}>實習旅程</Link>
+          <Link to="/garden-preview" onClick={onClose}>花園預覽</Link>
           <Link to="/director" onClick={onClose}>{signedIn ? '主任後台' : '主任登入'}</Link>
         </nav>
         {signedIn && (
