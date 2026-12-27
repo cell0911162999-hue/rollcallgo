@@ -249,9 +249,14 @@ export function Plant({ flower, stage, className }: { flower: FlowerId; stage: S
   )
 }
 
-export function PlantIllustration({ flower, stage, label, watering = false }: { flower: FlowerId; stage: StageId; label?: string; watering?: boolean }) {
+/** 小尺寸顯示時放大還很矮的植株 */
+const CLOSE_UP: Partial<Record<StageId, string>> = { seed: '20 60 56 56', sprout: '20 60 56 56', seedling: '14 48 68 66' }
+
+export function PlantIllustration({ flower, stage, label, watering = false, small = false }: {
+  flower: FlowerId; stage: StageId; label?: string; watering?: boolean; small?: boolean
+}) {
   return (
-    <svg className="plant" viewBox="0 0 96 112" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
+    <svg className="plant" viewBox={(small && CLOSE_UP[stage]) || '0 0 96 112'} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
       <Plant flower={flower} stage={stage} className={watering ? 'plant-sway' : undefined} />
       {watering && (
         <g className="water-drops" fill="#8CC4E8">

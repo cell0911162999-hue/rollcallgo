@@ -55,8 +55,7 @@ export function AfterCheckIn({ requestId }: { requestId: string }) {
               ><Face score={score} size={36} /><span>{label}</span></button>
             ))}
           </div>
-          <p className="hint">主任只會看到大家的平均</p>
-          <button type="button" className="text-button" disabled={busy} onClick={skip({ kind: 'message' })}>略過</button>
+          <p className="hint">主任只會看到大家的平均<button type="button" className="text-button" disabled={busy} onClick={skip({ kind: 'message' })}>略過</button></p>
         </>
       )}
       {step.kind === 'message' && (

@@ -163,18 +163,17 @@ export function CheckInPage() {
     return (
       <PublicShell environment={info?.environment}>
         <main className="receipt" ref={panel} tabIndex={-1} aria-labelledby="receipt-title">
-          <CircleCheck className="receipt-icon" size={64} strokeWidth={1.75} aria-hidden />
-          <h1 id="receipt-title">簽到成功</h1>
+          <h1 id="receipt-title"><CircleCheck className="receipt-icon" size={40} strokeWidth={2} aria-hidden />簽到成功</h1>
           <p className="receipt-time"><time>{formatDotDate(date)}・{toTimeString(at)}</time></p>
           <p className="receipt-who">{name}</p>
           {day > 0 && (
             <div className="today" inert={!settled}>
               <p className="today-day" lang="en">DAY {pad(day)} / {pad(total)}</p>
               <Quote text={quoteFor(date, days, request.internId)} />
-              <InternshipProgress day={day} total={total} />
-              <p className="today-count"><span>這支手機累計簽到 {keepsakes} 天</span><span>剩餘 {total - day} 天</span></p>
-              {badge && <p className="unlock-badge"><BadgeIcon id={badge.id} size={24} />達成成就：{badge.zh}</p>}
-              <Link className="today-card" to="/journey">今天的卡片解鎖了<ChevronRight size={18} aria-hidden /></Link>
+              <InternshipProgress day={day} total={total} keepsakes={keepsakes} />
+              <Link className="today-card" to="/journey">
+                {badge ? <><BadgeIcon id={badge.id} size={20} />達成成就：{badge.zh}</> : '今天的卡片解鎖了'}<ChevronRight size={18} aria-hidden />
+              </Link>
             </div>
           )}
           {info && <div className="receipt-garden" inert={!settled}>

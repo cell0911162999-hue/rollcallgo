@@ -90,6 +90,7 @@ personal account, and sign-in code designs. Do not reintroduce them.
 - Allow one official check-in record per person per day.
 - After check-in, switch to a completion screen: check icon, 簽到成功, date and time, name, DAY X / N, the day's humorous
   quote, a thin progress line with overall completion, this phone's check-in count, days left, and a link to the day's card.
+  The completion screen, the seed picker, and the garden each fit one phone screen without scrolling.
 - Do not offer attendance history or reveal anyone's existing status on the public side.
 - Keep daily check-in to the fewest possible steps; a returning user should need one tap.
 - Show distinct states for loading, sending, success, and network failure.

@@ -109,16 +109,10 @@ export function GardenPage() {
 
   const view = gardenOn(today, info.days, garden.watered)
   const mine = kept?.mine
-  const stage = mine && STAGES.find((s) => s.id === (garden.exportable ? 'bloom' : mine.stage))!
+  const stage = mine && STAGES.find((s) => s.id === mine.stage)
   return (
     <PublicShell environment={info.environment}>
-      <main className="garden">
-        {mine && stage && !garden.exportable && (
-          <section className="my-plant" aria-label="我的花">
-            <PlantIllustration flower={mine.flower} stage={stage.id} label={`${flowerName(mine.flower)}，${stage.name}`} />
-            <p>我的{flowerName(mine.flower)}：{stage.name}</p>
-          </section>
-        )}
+      <main className="garden garden-page">
         <section aria-labelledby="shared-title">
           <h1 id="shared-title">{garden.exportable ? '我們的花園盛開了！' : '我們的花園'}</h1>
           {final ? (
@@ -135,7 +129,10 @@ export function GardenPage() {
             <>
               <GardenScene view={view} species={garden.species} label="共同花園的插畫" />
               <p className="garden-caption">{view.caption}</p>
-              <p className="hint">大家的花種在一起，花的數量不代表人數。</p>
+              {mine && stage && (
+                <p className="garden-row"><PlantIllustration flower={mine.flower} stage={stage.id} small /><span>我的{flowerName(mine.flower)}：{stage.name}</span></p>
+              )}
+              <p className="hint">花的數量不代表人數。</p>
             </>
           )}
         </section>

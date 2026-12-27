@@ -43,13 +43,13 @@ export function Quote({ text }: { text: string }) {
   return <p className="quote">{text.match(/[^！]+！?/g)?.map((line) => <span key={line}>{line}</span>)}</p>
 }
 
-/** 整體實習進度依行事曆計算，與個人簽到天數無關 */
-export function InternshipProgress({ day, total }: { day: number; total: number }) {
+/** 整體實習進度依行事曆計算；簽到天數來自這支手機，兩者分開標示 */
+export function InternshipProgress({ day, total, keepsakes }: { day: number; total: number; keepsakes: number }) {
   const percent = Math.floor((day / total) * 100)
   return (
     <div className="progress">
       <span className="progress-line" aria-hidden><i style={{ width: `${percent}%` }} /></span>
-      <p>實習完成度 {percent}%</p>
+      <p><span>實習完成度 {percent}%</span><span>剩餘 {total - day} 天</span><span>這支手機簽到 {keepsakes} 天</span></p>
     </div>
   )
 }

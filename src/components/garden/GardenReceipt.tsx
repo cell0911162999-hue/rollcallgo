@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { flowerName, STAGES, type FlowerId } from '../../domain/garden'
 import type { AppMode } from '../../domain/types'
@@ -17,7 +17,8 @@ export function GardenReceipt({ requestId, internId, environment, initial, onSho
   const { server } = useApp()
   const [mine, setMine] = useState(initial)
   const [before] = useState(() => gardenKeepsake.read(environment, internId)?.mine?.stage)
-  const [picker, setPicker] = useState<'closed' | 'open' | 'skipped'>('closed')
+  const result = useRef<HTMLAnchorElement>(null)
+  const planted = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { flower, stage, watered, readToken } = mine
@@ -27,9 +28,13 @@ export function GardenReceipt({ requestId, internId, environment, initial, onSho
     gardenKeepsake.save(environment, internId, readToken, flower && stage ? { flower, stage } : null)
   }, [environment, internId, readToken, flower, stage])
 
+  // 選種面板關閉後，把焦點移到自己的花，螢幕報讀器才會接著讀
+  useEffect(() => { if (planted.current) result.current?.focus({ preventScroll: true }) }, [flower])
+
   async function plant(choice: FlowerId) {
     if (busy) return
     setBusy(true)
+    planted.current = true
     setError(null)
     try {
       setMine(await server.public.gardenPlant(requestId, choice))
@@ -43,27 +48,16 @@ export function GardenReceipt({ requestId, internId, environment, initial, onSho
   }
 
   if (!flower || !stage) {
-    if (picker === 'skipped') return null
-    return (
-      <section className="garden garden-receipt" aria-label="實習花園">
-        {picker === 'open'
-          ? <SeedPicker busy={busy} error={error} onPlant={(f) => void plant(f)} onSkip={() => setPicker('skipped')} />
-          : (
-            <button type="button" className="seed-invite" onClick={() => setPicker('open')}>
-              <PlantIllustration flower="daisy" stage="sprout" /><span>選一顆屬於你的種子</span><ChevronRight size={18} aria-hidden />
-            </button>
-          )}
-      </section>
-    )
+    return <section className="garden garden-receipt" aria-label="實習花園"><SeedPicker busy={busy} error={error} onPlant={(f) => void plant(f)} /></section>
   }
   const { name, message } = STAGES.find((s) => s.id === stage)!
   return (
     <section className="garden garden-receipt" aria-label="我的花">
-      <div className="my-plant" aria-live="polite">
-        <PlantIllustration flower={flower} stage={stage} watering={watered} label={`${flowerName(flower)}，${name}`} />
-        <p>你的{flowerName(flower)}{!watered ? `：${name}` : before === stage ? '喝飽水了！' : `${message}！`}</p>
-      </div>
-      <Link className="garden-link" to="/garden">看看我們的花園<ChevronRight size={18} aria-hidden /></Link>
+      <Link className="garden-row" to="/garden" ref={result}>
+        <PlantIllustration flower={flower} stage={stage} watering={watered} small />
+        <span>你的{flowerName(flower)}{!watered ? `：${name}` : before === stage ? '喝飽水了！' : `${message}！`}<small>看看我們的花園</small></span>
+        <ChevronRight size={18} aria-hidden />
+      </Link>
     </section>
   )
 }

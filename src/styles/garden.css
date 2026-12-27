@@ -6,25 +6,26 @@
 .garden h2 { font-size: 1.25rem; text-align: center; }
 .garden .plant { display: block; width: 100%; height: auto; overflow: visible; }
 .garden section { display: grid; gap: 16px; }
-.garden form { display: grid; gap: 8px; }
-.garden form > .button { margin-top: 8px; }
-.garden .hint, .garden .skipped { text-align: center; }
+.garden .hint { text-align: center; }
 
-.garden .seeds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.garden .seeds legend { width: 100%; margin-bottom: 16px; font-size: 1.25rem; font-weight: 600; text-align: center; }
+.garden .seeds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .garden .seeds label { position: relative; cursor: pointer; }
 .garden .seeds input { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; }
-.garden .seeds label > span { display: grid; justify-items: center; height: 100%; padding: 16px 8px; border: 2px solid transparent; border-radius: 16px; background: #f4f6ec; }
-.garden .seeds .plant { width: 96px; }
-.garden .seeds strong { margin-top: 8px; font-weight: 600; }
-.garden .seeds small, .garden .seed-confirm small { color: #55625a; }
+.garden .seeds label > span { display: grid; justify-items: center; gap: 4px; height: 100%; padding: 8px 0; border: 2px solid transparent; border-radius: 16px; background: #f4f6ec; }
+.garden .seeds .plant { width: 56px; }
+.garden .seeds strong { font-size: 0.875rem; font-weight: 600; }
 .garden .seeds input:checked + span { border-color: var(--teal); background: #e9f0dc; }
 .garden .seeds input:focus-visible + span { outline: 3px solid #0891b2; outline-offset: 2px; }
+.garden .seed-meaning { text-align: center; }
 
-.garden .seed-confirm, .garden .my-plant { display: grid; justify-items: center; gap: 8px; text-align: center; }
-.garden .seed-confirm .plant, .garden .my-plant .plant { width: 168px; }
-.garden .seed-confirm p { font-size: 1.25rem; font-weight: 600; }
-.garden .seed-confirm small { display: block; font-weight: 400; }
+.garden .my-plant { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.garden .my-plant .plant { width: 168px; }
+
+/* 一行的花園入口：簽到成功畫面的邀請與自己的花 */
+.garden .garden-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 64px; padding: 4px 16px; border: 0; border-radius: 16px; background: #f4f6ec; color: var(--teal); font: inherit; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+.garden .garden-row .plant { flex: none; width: 48px; }
+.garden .garden-row > span { flex: 1; }
+.garden .garden-row small { display: block; font-size: 0.875rem; font-weight: 400; color: #55625a; }
 
 .garden .garden-scene { display: block; width: 100%; height: auto; border-radius: 16px; }
 .garden .garden-caption { text-align: center; text-wrap: balance; }
@@ -49,19 +50,11 @@
 @keyframes plant-sway { 30% { transform: rotate(-3deg); } 70% { transform: rotate(3deg); } }
 @media (prefers-reduced-motion: reduce) { .water-drops { display: none; } .plant-sway { animation: none; } }
 
-/* 簽到成功畫面內的花園 */
 .receipt-garden { width: 100%; }
-.garden.garden-receipt { display: grid; justify-items: center; gap: 0; margin-top: 16px; }
-.garden.garden-receipt > form { width: 100%; }
-.garden .seed-invite { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; padding: 0 16px; border: 0; border-radius: 16px; background: #f4f6ec; color: var(--teal); font: inherit; font-weight: 600; cursor: pointer; }
-.garden .seed-invite .plant { width: 36px; }
-.garden.garden-receipt .my-plant { gap: 0; }
-.garden.garden-receipt .my-plant .plant { width: 120px; }
-.garden .my-plant p { font-weight: 600; }
-.garden .garden-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--teal); }
-.garden .garden-error { font-size: 1rem; font-weight: 400; color: var(--warn); }
+.garden.garden-receipt { margin-top: 8px; }
+.garden .garden-error { color: var(--warn); }
 .garden h1 { font-size: 1.5rem; text-align: center; }
 .garden .outcome { justify-items: center; text-align: center; }
-.garden > .my-plant { gap: 0; margin: -24px 0 -8px; }
-.garden > .my-plant .plant { width: 120px; }
-.garden .seed-invite .plant { margin-top: -12px; }
+/* 紀念圖依螢幕高度縮小，標題與儲存按鈕才能同時看到 */
+.garden-page .keepsake-card > svg, .garden-page .keepsake-card > img { width: auto; max-width: 100%; max-height: 56vh; max-height: 56svh; margin: 0 auto; }
+@media (max-height: 600px) { .public > main.garden { margin-top: 0; } .garden.garden-page section { gap: 8px; } }

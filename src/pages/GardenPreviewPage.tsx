@@ -17,7 +17,6 @@ export function GardenPreviewPage() {
   const { server } = useApp()
   const [info, setInfo] = useState<PublicInfo | null>(null)
   const [mine, setMine] = useState<FlowerId | null>(null)
-  const [skipped, setSkipped] = useState(false)
   const [day, setDay] = useState(1)
   const [moving, setMoving] = useState(false)
   useEffect(() => { void server.public.getInfo().then(setInfo) }, [server])
@@ -45,9 +44,7 @@ export function GardenPreviewPage() {
               <h2 aria-live="polite">你的{flowerName(mine)}{stage.message}！</h2>
               <button type="button" className="text-button" onClick={() => setMine(null)}>預覽用：換一種花</button>
             </div>
-          ) : skipped ? (
-            <p className="skipped">已略過，下次簽到後還可以選。<button type="button" className="text-button" onClick={() => setSkipped(false)}>回到選種</button></p>
-          ) : <SeedPicker onPlant={setMine} onSkip={() => setSkipped(true)} />}
+          ) : <SeedPicker onPlant={setMine} />}
         </section>
 
         <section aria-labelledby="shared-title">
