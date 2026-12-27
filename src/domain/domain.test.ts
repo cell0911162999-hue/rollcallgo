@@ -3,7 +3,8 @@ import { createMockSnapshot, DEMO_DATE } from '../data/mock'
 import { buildRows, hasEnded, internshipDays } from './attendance'
 import { briefing, dailySummary } from './briefing'
 import { BADGES, earnedBadges, CARDS, journeyState, openedCards } from './journey'
-import { taipeiDate } from './time'
+import { DATED_QUOTES, QUOTES, quoteFor } from './quotes'
+import { dateRange, taipeiDate, weekday } from './time'
 
 const data = createMockSnapshot()
 const s = data.settings
@@ -54,5 +55,40 @@ describe('實習旅程', () => {
   it('15 則雙語語錄且不重複', () => {
     expect(new Set(CARDS.map((q) => q.en)).size).toBe(15)
     expect(CARDS.every((q) => q.en && q.zh)).toBe(true)
+  })
+})
+
+describe('每日金句', () => {
+  const days = dateRange('2027-03-15', '2027-04-02').filter((d) => ![0, 6].includes(weekday(d)))
+  it('原定的十五天都使用專屬金句', () => {
+    expect(Object.keys(DATED_QUOTES)).toEqual(days)
+    for (const d of days) expect(quoteFor(d, days, 'a')).toBe(DATED_QUOTES[d]!.text)
+  })
+  it('行事曆調整後，不再成立的進度金句改依時機選取', () => {
+    const shorter = days.filter((d) => d !== '2027-04-02')
+    expect(quoteFor('2027-04-01', shorter, 'a')).toBe('恭喜全劇終！教育之路，未完待續。')
+    expect(quoteFor('2027-03-16', shorter, 'a')).toBe(DATED_QUOTES['2027-03-16']!.text)
+    expect(quoteFor('2027-04-02', [...days, '2027-04-06'], 'a')).toBe('再一次早起，就能完成這項史詩任務。')
+  })
+  it('沒有指定日期時，特別時機各出現一次，其餘使用一般金句', () => {
+    const other = dateRange('2027-05-03', '2027-05-21').filter((d) => ![0, 6].includes(weekday(d)))
+    const seen = Object.fromEntries(other.map((d) => [d, quoteFor(d, other, 'a')]).filter(([, q]) => !QUOTES.includes(q!)))
+    expect(seen).toEqual({
+      '2027-05-03': '歡迎進入教育實境秀！',
+      '2027-05-05': '星期三了，星期五正在向你招手。',
+      '2027-05-07': '恭喜完成新手村！',
+      '2027-05-10': '歡迎回鍋，教育副本第二章已開啟。',
+      '2027-05-12': '恭喜！你的實習進度已突破 50%。',
+      '2027-05-17': '最終章開啟，請珍惜剩下的早起時光。',
+      '2027-05-20': '再一次早起，就能完成這項史詩任務。',
+      '2027-05-21': '恭喜全劇終！教育之路，未完待續。',
+    })
+  })
+  it('一般金句同一人同一天固定，連續 40 天不重複', () => {
+    const month = dateRange('2026-12-01', '2027-01-09')
+    const pick = () => month.map((d) => quoteFor(d, [], '00000000-0000-4000-8000-000000000001'))
+    expect(pick()).toEqual(pick())
+    expect(new Set(pick()).size).toBe(40)
+    expect(QUOTES).toHaveLength(40)
   })
 })

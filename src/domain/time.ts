@@ -29,6 +29,9 @@ export const formatLongDate = (date: DateString) => longDateFmt.format(taipeiDat
 export const formatMonthDay = (date: DateString) => `${monthDayFmt.format(taipeiDate(date))} · ${weekdayFmt.format(taipeiDate(date))}`
 export const formatShortDate = (date: DateString) => shortDateFmt.format(taipeiDate(date))
 
+/** 例：2027.03.24（三） */
+export const formatDotDate = (date: DateString) => `${date.replaceAll('-', '.')}（${'日一二三四五六'[weekday(date)]}）`
+
 export function addDays(date: DateString, days: number): DateString {
   return toDateString(new Date(taipeiDate(date).getTime() + days * 86_400_000))
 }

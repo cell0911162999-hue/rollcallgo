@@ -2,20 +2,23 @@ import { ChevronRight, CircleCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AfterCheckIn } from '../components/AfterCheckIn'
-import { BadgeIcon, DayCard, DaySteps } from '../components/JourneyParts'
+import { BadgeIcon, InternshipProgress, Quote } from '../components/JourneyParts'
 import { PublicShell } from '../components/PublicShell'
 import { hasEnded } from '../domain/attendance'
 import { earnedBadges, journeyState, type BADGES } from '../domain/journey'
-import { formatMonthDay, toDateString, toTimeString } from '../domain/time'
+import { quoteFor } from '../domain/quotes'
+import { formatDotDate, formatMonthDay, toDateString, toTimeString } from '../domain/time'
 import { NetworkError, type CheckInReceipt, type CheckInRequest, type PublicInfo, type PublicIntern } from '../services/api'
 import { journeyKeepsakes, lastSelection, pendingRequest } from '../services/deviceStorage'
 import { playSuccess, prepareFeedback } from '../services/feedback'
 import { useApp, useNow } from '../state/AppState'
 
 interface Done {
-  requestId: string
+  request: CheckInRequest
   receipt: CheckInReceipt
   name: string
+  /** 這台裝置為這位實習生留下的簽到天數，不是正式出勤紀錄 */
+  keepsakes: number
   newBadges: (typeof BADGES)[number][]
 }
 
@@ -24,6 +27,8 @@ type Phase =
   | { kind: 'sending' }
   | { kind: 'network'; request: CheckInRequest }
   | { kind: 'done'; done: Done }
+
+const pad = (n: number) => String(n).padStart(2, '0')
 
 export function CheckInPage() {
   const { server } = useApp()
@@ -106,7 +111,7 @@ export function CheckInPage() {
       const receipt = await api.checkIn(request)
       pendingRequest.clear()
       playSuccess()
-      setPhase({ kind: 'done', done: { requestId: request.requestId, receipt, name, newBadges: keep(receipt) } })
+      setPhase({ kind: 'done', done: { request, receipt, name, ...keep(receipt) } })
     } catch (reason) {
       if (reason instanceof NetworkError) setPhase({ kind: 'network', request })
       else {
@@ -119,13 +124,14 @@ export function CheckInPage() {
   }
 
   /** 只在伺服器確認後，於本機記下選擇與紀念日期 */
-  function keep(receipt: CheckInReceipt): Done['newBadges'] {
-    if (!info) return []
+  function keep(receipt: CheckInReceipt): Pick<Done, 'keepsakes' | 'newBadges'> {
+    if (!info) return { keepsakes: 0, newBadges: [] }
     lastSelection.save({ className, internId })
     setCompact(true)
     const date = toDateString(new Date(receipt.checkedInAt))
     const before = new Set(earnedBadges(journeyState(info.days, date, journeyKeepsakes.read(internId))).map((b) => b.id))
-    return earnedBadges(journeyState(info.days, date, journeyKeepsakes.add(internId, date))).filter((b) => !before.has(b.id))
+    const after = journeyState(info.days, date, journeyKeepsakes.add(internId, date))
+    return { keepsakes: after.keepsakes, newBadges: earnedBadges(after).filter((b) => !before.has(b.id)) }
   }
 
   function start() {
@@ -140,30 +146,31 @@ export function CheckInPage() {
     reset()
   }
 
-  const day = info ? info.days.filter((d) => d <= today).length : 0
-  const total = info?.days.length ?? 0
-
   if (phase.kind === 'done') {
-    const { requestId, receipt, name: who, newBadges } = phase.done
+    const { request, receipt, name, keepsakes, newBadges } = phase.done
+    const days = info?.days ?? []
+    const at = new Date(receipt.checkedInAt)
+    const date = toDateString(at)
+    const { day, total } = journeyState(days, date, [])
     const badge = newBadges.at(-1)
     return (
       <PublicShell environment={info?.environment}>
         <main className="receipt" ref={panel} tabIndex={-1} aria-labelledby="receipt-title">
           <CircleCheck className="receipt-icon" size={64} strokeWidth={1.75} aria-hidden />
           <h1 id="receipt-title">簽到成功</h1>
-          <p className="receipt-who"><time>{toTimeString(new Date(receipt.checkedInAt))}</time><span>{who}</span></p>
+          <p className="receipt-time"><time>{formatDotDate(date)}・{toTimeString(at)}</time></p>
+          <p className="receipt-who">{name}</p>
           {day > 0 && (
-            <div className="unlock" inert={!settled}>
-              <p className="unlock-title">今天的卡片解鎖了</p>
-              <DayCard day={day} />
-              <Link className="unlock-progress" to="/journey">
-                <DaySteps day={day} total={total} />
-                <span>已走到第 {day} 天，共 {total} 天<ChevronRight size={18} aria-hidden /></span>
-              </Link>
+            <div className="today" inert={!settled}>
+              <p className="today-day" lang="en">DAY {pad(day)} / {pad(total)}</p>
+              <Quote text={quoteFor(date, days, request.internId)} />
+              <InternshipProgress day={day} total={total} />
+              <p className="today-count"><span>這支手機累計簽到 {keepsakes} 天</span><span>剩餘 {total - day} 天</span></p>
               {badge && <p className="unlock-badge"><BadgeIcon id={badge.id} size={24} />達成成就：{badge.zh}</p>}
+              <Link className="today-card" to="/journey">今天的卡片解鎖了<ChevronRight size={18} aria-hidden /></Link>
             </div>
           )}
-          <div className="receipt-extra" inert={!settled}><AfterCheckIn requestId={requestId} /></div>
+          <div className="receipt-extra" inert={!settled}><AfterCheckIn requestId={request.requestId} /></div>
         </main>
       </PublicShell>
     )
@@ -230,7 +237,10 @@ export function CheckInPage() {
                 <div className="check-in-error" role="alert">
                   <p>{phase.error}</p>
                   {phase.error.includes('已有出勤紀錄') && journeyKeepsakes.read(internId).includes(today) && (
-                    <Link className="text-button" to="/journey">看今天解鎖的卡片</Link>
+                    <>
+                      <Quote text={quoteFor(today, info?.days ?? [], internId)} />
+                      <Link className="text-button" to="/journey">看今天解鎖的卡片</Link>
+                    </>
                   )}
                   {phase.error.includes('已有出勤紀錄') && nextDay && server.demo && (
                     <button type="button" className="text-button" onClick={() => { server.demo?.goTo(nextDay); reset() }}>原型：換到下一個實習日再試</button>

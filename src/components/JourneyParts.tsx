@@ -38,11 +38,18 @@ export function DayCard({ day, heading: Heading = 'h2' }: { day: number; heading
   )
 }
 
-/** 每個實習日一格 */
-export function DaySteps({ day, total }: { day: number; total: number }) {
+/** 簽到後的每日金句，驚嘆號後換行 */
+export function Quote({ text }: { text: string }) {
+  return <p className="quote">{text.match(/[^！]+！?/g)?.map((line) => <span key={line}>{line}</span>)}</p>
+}
+
+/** 整體實習進度依行事曆計算，與個人簽到天數無關 */
+export function InternshipProgress({ day, total }: { day: number; total: number }) {
+  const percent = Math.floor((day / total) * 100)
   return (
-    <span className="day-steps" aria-hidden>
-      {Array.from({ length: total }, (_, i) => <i key={i} className={i < day - 1 ? 'on' : i === day - 1 ? 'on today' : undefined} />)}
-    </span>
+    <div className="progress">
+      <span className="progress-line" aria-hidden><i style={{ width: `${percent}%` }} /></span>
+      <p>實習完成度 {percent}%</p>
+    </div>
   )
 }
