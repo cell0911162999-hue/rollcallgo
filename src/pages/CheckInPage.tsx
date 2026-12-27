@@ -1,7 +1,7 @@
 import { ChevronRight, CircleCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AfterCheckIn } from '../components/AfterCheckIn'
+import { Link, useLocation } from 'react-router-dom'
+import { AfterCheckIn, type AfterStep } from '../components/AfterCheckIn'
 import { GardenEntry } from '../components/garden/GardenEntry'
 import { BadgeIcon, InternshipProgress, Quote } from '../components/JourneyParts'
 import { PublicShell } from '../components/PublicShell'
@@ -11,6 +11,7 @@ import { quoteFor } from '../domain/quotes'
 import { formatDotDate, formatMonthDay, toDateString, toTimeString } from '../domain/time'
 import { NetworkError, type CheckInReceipt, type CheckInRequest, type PublicInfo, type PublicIntern } from '../services/api'
 import { journeyKeepsakes, lastSelection, pendingRequest } from '../services/deviceStorage'
+import { receiptMemory } from '../services/receiptMemory'
 import { playSuccess, prepareFeedback } from '../services/feedback'
 import { useApp, useNow } from '../state/AppState'
 
@@ -21,6 +22,13 @@ interface Done {
   /** 這台裝置為這位實習生留下的簽到天數，不是正式出勤紀錄 */
   keepsakes: number
   newBadges: (typeof BADGES)[number][]
+}
+
+/** 從其他頁返回時，還原成功畫面所需的內容 */
+interface Kept {
+  done: Done
+  info: PublicInfo | null
+  step?: AfterStep
 }
 
 type Phase =
@@ -36,14 +44,19 @@ export function CheckInPage() {
   const api = server.public
   const now = useNow()
   const today = toDateString(now)
-  const [info, setInfo] = useState<PublicInfo | null>(null)
+  const { key } = useLocation()
+  const [kept] = useState(() => {
+    const k = receiptMemory.read<Kept>(key)
+    return k && toDateString(new Date(k.done.receipt.checkedInAt)) === today ? k : null
+  })
+  const [info, setInfo] = useState<PublicInfo | null>(kept?.info ?? null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [interns, setInterns] = useState<PublicIntern[]>([])
   const [className, setClassName] = useState('')
   const [internId, setInternId] = useState('')
   const [compact, setCompact] = useState(false)
-  const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
+  const [phase, setPhase] = useState<Phase>(kept ? { kind: 'done', done: kept.done } : { kind: 'idle' })
   /** 連點簽到按鈕時，第二下不能落在剛出現的連結或心情上 */
   const [settled, setSettled] = useState(false)
   /** 花園載入後會把下方內容往下推，同樣短暫停用，避免誤觸 */
@@ -118,7 +131,9 @@ export function CheckInPage() {
       const receipt = await api.checkIn(request)
       pendingRequest.clear()
       playSuccess()
-      setPhase({ kind: 'done', done: { request, receipt, name, ...keep(receipt) } })
+      const done = { request, receipt, name, ...keep(receipt) }
+      receiptMemory.save(key, { done, info } satisfies Kept)
+      setPhase({ kind: 'done', done })
     } catch (reason) {
       if (reason instanceof NetworkError) setPhase({ kind: 'network', request })
       else {
@@ -179,7 +194,7 @@ export function CheckInPage() {
           {info && <div className="receipt-garden" inert={!settled}>
             <GardenEntry requestId={request.requestId} internId={request.internId} environment={info.environment} onShown={() => setGardenShown(true)} />
           </div>}
-          <div className="receipt-extra" inert={!settled}><AfterCheckIn requestId={request.requestId} /></div>
+          <div className="receipt-extra" inert={!settled}><AfterCheckIn requestId={request.requestId} initial={kept?.step} onStep={(step) => receiptMemory.save(key, { done: phase.done, info, step } satisfies Kept)} /></div>
         </main>
       </PublicShell>
     )

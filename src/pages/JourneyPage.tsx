@@ -29,7 +29,7 @@ export function JourneyPage() {
   }, [server, today, attempt])
   if (!info) {
     return (
-      <PublicShell>
+      <PublicShell back>
         <main className="journey">
           {failed && (
             <section className="outcome" role="alert">
@@ -54,7 +54,7 @@ export function JourneyPage() {
     : `第 ${state.day} 天，共 ${state.total} 天`
 
   return (
-    <PublicShell environment={info.environment}>
+    <PublicShell back environment={info.environment}>
       <main className="journey">
         {state.finished && (
           <section className="finale" aria-labelledby="finale-title">

@@ -87,7 +87,7 @@ export function GardenPage() {
   if (!info || !garden) {
     const waiting = !error && (!info || !!readToken)
     return (
-      <PublicShell environment={info?.environment}>
+      <PublicShell back environment={info?.environment}>
         <main className="garden">
           {waiting ? <Loading /> : error ? (
             <section className="outcome" role="alert">
@@ -111,7 +111,7 @@ export function GardenPage() {
   const mine = kept?.mine
   const stage = mine && STAGES.find((s) => s.id === mine.stage)
   return (
-    <PublicShell environment={info.environment}>
+    <PublicShell back environment={info.environment}>
       <main className="garden garden-page">
         <section aria-labelledby="shared-title">
           <h1 id="shared-title">{garden.exportable ? '我們的花園盛開了！' : '我們的花園'}</h1>

@@ -3,6 +3,8 @@
 .public > main { width: 100%; max-width: 400px; margin: auto; }
 .brand { display: grid; justify-items: center; padding-top: 8px; }
 .brand a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--teal); font-weight: 600; text-decoration: none; }
+.brand.has-back { position: sticky; top: 0; z-index: 5; background: var(--bg); }
+.back-button { position: absolute; left: -8px; bottom: 0; display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px 0 0; border: 0; background: none; color: var(--teal); }
 .public-footer { display: flex; justify-content: center; gap: 16px; padding: 8px 0; }
 
 .check-in { display: grid; gap: 40px; padding: 16px 0 40px; text-align: center; }

@@ -1,17 +1,19 @@
+import { ChevronLeft } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { AppMode } from '../domain/types'
 import { gardenKeepsake, journeyKeepsakes, lastSelection } from '../services/deviceStorage'
+import { receiptMemory } from '../services/receiptMemory'
 import { useApp } from '../state/AppState'
 import { Dialog } from './Dialog'
 import { PrototypeTag } from './PrototypeTools'
 
 /** 免登入頁面的共用版面：品牌名稱、內容、頁尾 */
-export function PublicShell({ children, environment, onForget }: { children: ReactNode; environment?: AppMode; onForget?(): void }) {
+export function PublicShell({ children, environment, back, onForget }: { children: ReactNode; environment?: AppMode; back?: boolean; onForget?(): void }) {
   const [privacy, setPrivacy] = useState(false)
   return (
     <div className="public">
-      <header className="brand"><Link to="/">RollCall GO!</Link></header>
+      <header className={back ? 'brand has-back' : 'brand'}>{back && <BackButton />}<Link to="/">RollCall GO!</Link></header>
       {children}
       <footer className="public-footer">
         <button type="button" className="text-button" aria-haspopup="dialog" onClick={() => setPrivacy(true)}>隱私說明</button>
@@ -19,6 +21,17 @@ export function PublicShell({ children, environment, onForget }: { children: Rea
       </footer>
       {privacy && <PrivacyDialog onClose={() => setPrivacy(false)} onForget={onForget} />}
     </div>
+  )
+}
+
+/** 回到上一頁；直接從網址開啟、沒有上一頁時回到首頁 */
+function BackButton() {
+  const { key } = useLocation()
+  const navigate = useNavigate()
+  return (
+    <button type="button" className="back-button" aria-label="返回上一頁" onClick={() => { if (key === 'default') navigate('/'); else navigate(-1) }}>
+      <ChevronLeft size={20} aria-hidden />返回
+    </button>
   )
 }
 
@@ -37,6 +50,7 @@ function PrivacyDialog({ onClose, onForget }: { onClose(): void; onForget?(): vo
             lastSelection.clear()
             journeyKeepsakes.clear()
             gardenKeepsake.clear()
+            receiptMemory.clear()
             onForget?.()
             notify('已清除這台裝置的記錄')
             onClose()

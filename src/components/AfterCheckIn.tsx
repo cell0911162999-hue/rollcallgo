@@ -4,32 +4,39 @@ import { NetworkError } from '../services/api'
 import { useApp } from '../state/AppState'
 import { Face } from './Faces'
 
-type Step = { kind: 'mood' } | { kind: 'message'; mood?: MoodScore } | { kind: 'wall'; messages: string[] } | { kind: 'done' }
+export type AfterStep = { kind: 'mood' } | { kind: 'message'; mood?: MoodScore } | { kind: 'wall'; messages: string[] } | { kind: 'done' }
 
 /** 簽到後選填的心情與打氣留言，一次只顯示一步，隨時可以略過。簽到此時已經完成，不受影響 */
-export function AfterCheckIn({ requestId }: { requestId: string }) {
+export function AfterCheckIn({ requestId, initial = { kind: 'mood' }, onStep }: { requestId: string; initial?: AfterStep; onStep(step: AfterStep): void }) {
   const { server } = useApp()
-  const [step, setStep] = useState<Step>({ kind: 'mood' })
+  const [step, setStep] = useState(initial)
+  const first = useRef(step)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
 
-  // 換到下一步時移動焦點，螢幕報讀器才會接著讀；第一步不搶走簽到成功的焦點
-  useEffect(() => { if (step.kind !== 'mood') heading.current?.focus({ preventScroll: true }) }, [step.kind])
+  // 換到下一步時移動焦點，螢幕報讀器才會接著讀；一開始不搶走簽到成功的焦點
+  useEffect(() => { if (step !== first.current) heading.current?.focus({ preventScroll: true }) }, [step])
 
-  async function submit(action: () => Promise<Step>) {
+  /** 記下進度，從花園或旅程返回時不會重問 */
+  function go(next: AfterStep) {
+    setStep(next)
+    onStep(next)
+  }
+
+  async function submit(action: () => Promise<AfterStep>) {
     if (busy) return
     setBusy(true)
     setError(null)
     try {
-      setStep(await action())
+      go(await action())
     } catch (reason) {
       setError(reason instanceof NetworkError || !(reason instanceof Error) ? '沒有送出，請再試一次' : reason.message)
     }
     setBusy(false)
   }
-  const skip = (next: Step) => () => { setError(null); setStep(next) }
+  const skip = (next: AfterStep) => () => { setError(null); go(next) }
 
   function send(e: FormEvent) {
     e.preventDefault()
