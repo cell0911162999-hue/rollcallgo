@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, beforeEach, afterEach, describe, expect, it } from 'vitest'
 import { REASONS } from '../../src/domain/attendance'
+import { FLOWERS, stageFor } from '../../src/domain/garden'
 
 const DIRECTOR = '00000000-0000-0000-0000-00000000000d'
 const STRANGER = '00000000-0000-0000-0000-0000000000c1'
@@ -68,7 +69,8 @@ async function fails(sql: string, pattern: RegExp, params: unknown[] = []) {
 }
 
 const TABLES = ['app_environment', 'settings', 'interns', 'directors', 'attendance_records', 'day_closures', 'audit_log']
-const PUBLIC_CALLS = [`public.consume_rate_limit('k', 1, 1)`, 'public.public_info()', 'public.public_classes()', `public.public_interns('101')`, `public.public_check_in('${A}', '${REQ}')`]
+const PUBLIC_CALLS = [`public.consume_rate_limit('k', 1, 1)`, 'public.public_info()', 'public.public_classes()', `public.public_interns('101')`, `public.public_check_in('${A}', '${REQ}')`,
+  `public.public_garden_today('${REQ}', '')`, `public.public_garden_plant('${REQ}', 'tulip', '')`, `public.public_garden_snapshot('${REQ}', '')`, `public.public_garden_final('')`]
 const at = (time: string, date = '2027-03-24') => `${date}T${time}+08:00`
 const CHECK_IN = 'select private.check_in_at($1, $2, $3) as r'
 const params = (time: string, { date, req = REQ }: { date?: string; req?: string } = {}) => [A, req, at(time, date)]
@@ -89,7 +91,8 @@ describe('後端角色的權限', () => {
     const allowed = await rows(`select p.proname from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
       and has_function_privilege('service_role', p.oid, 'execute') order by 1`)
     expect(allowed.map((r) => r.proname)).toEqual([
-      'consume_rate_limit', 'public_check_in', 'public_classes', 'public_info', 'public_interns', 'public_message', 'public_mood'])
+      'consume_rate_limit', 'public_check_in', 'public_classes',
+      'public_garden_final', 'public_garden_plant', 'public_garden_snapshot', 'public_garden_today', 'public_info', 'public_interns', 'public_message', 'public_mood'])
     expect(await rows(`select 1 from pg_class c where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace
       and has_table_privilege('service_role', c.oid, 'select, insert, update, delete')`)).toEqual([])
   })
@@ -112,7 +115,7 @@ describe('RLS', () => {
     for (const f of [
       `set_attendance('${A}', '2027-03-24', 'present', '其他行政原因')`, `save_intern('101', '新人')`, `import_interns('[]')`,
       `set_intern_active('${A}', false)`, 'close_day(true)', `save_settings('x','2027-01-01','2027-01-02','{}','{}')`,
-      'set_roster_public(true)', 'day_pulse()', `remove_message('${A}')`, 'set_archived(true)', `delete_internship_data(true, '確認刪除')`,
+      'set_roster_public(true)', 'set_garden_enabled(true)', 'day_pulse()', `remove_message('${A}')`, 'set_archived(true)', `delete_internship_data(true, '確認刪除')`,
     ]) await fails(`select public.${f}`, /只有人事主任/)
   })
   it('主任可讀全部', async () => {
@@ -369,6 +372,215 @@ describe('心情與留言', () => {
     await rows(`select public.delete_internship_data(true, '確認刪除')`)
     await admin()
     for (const t of ['day_moods', 'day_messages', 'day_participation']) expect(await rows(`select * from private.${t}`), t).toEqual([])
+  })
+})
+
+describe('實習花園', () => {
+  const HASH = 'a'.repeat(64)
+  const TODAY = 'select private.garden_today_on($1, $2, $3) as r'
+  const PLANT = 'select private.garden_plant_on($1, $2, $3, $4) as r'
+  const SNAPSHOT = 'select private.garden_snapshot_on($1, $2, $3) as r'
+  const FINAL = 'select private.garden_final_on($1, $2) as r'
+  interface Shared { species: string[]; watered: boolean; exportable: boolean; final: boolean }
+  interface Mine { enabled: boolean; flower: string | null; stage: string | null; watered: boolean; garden: Shared }
+  const one = async <T>(sql: string, p: unknown[]) => (await rows(sql, p))[0]!.r as T
+  const mine = (id: string, date: string) => one<Mine>(TODAY, [id, HASH, date])
+  const plant = (id: string, flower: string, date: string) => one<Mine>(PLANT, [id, flower, HASH, date])
+  const shared = (date: string) => one<Shared>(SNAPSHOT, [null, HASH, date])
+  const enable = () => db.exec('update public.settings set garden_enabled = true')
+  const checkIn = async (intern: string, date: string) => {
+    const id = crypto.randomUUID()
+    await rows(CHECK_IN, [intern, id, at('07:30', date)])
+    return id
+  }
+  const person = async (i: number) => String((await rows(`insert into public.interns (name, class_name, active_from)
+    values ($1, '301', '2020-01-01') returning id`, [`花${'甲乙丙丁戊己庚辛'[i]}`]))[0]!.id)
+  /** n 位在同一天各種一朵 */
+  async function group(flowers: string[], date: string) {
+    const people: string[] = []
+    for (const [i, flower] of flowers.entries()) {
+      const id = await person(i)
+      people.push(id)
+      await plant(await checkIn(id, date), flower, date)
+    }
+    return people
+  }
+
+  it('預設關閉；關閉時不產生任何花園資料', async () => {
+    const id = await checkIn(A, '2027-03-15')
+    expect(await mine(id, '2027-03-15')).toEqual({ enabled: false })
+    await fails(PLANT, /沒有開放/, [id, 'tulip', HASH, '2027-03-15'])
+    await fails(SNAPSHOT, /沒有開放/, [id, null, '2027-03-15'])
+    for (const t of ['garden_plants', 'garden_tokens', 'garden_milestones']) expect(await rows(`select * from private.${t}`), t).toEqual([])
+  })
+  it('只有主任能開關，並留下稽核', async () => {
+    await as(DIRECTOR)
+    await rows('select public.set_garden_enabled(true)')
+    expect(await rows('select garden_enabled from public.settings')).toEqual([{ garden_enabled: true }])
+    expect(await rows('select changes, actor from public.audit_log order by id desc limit 1')).toEqual([{ changes: { garden_enabled: [false, true] }, actor: DIRECTOR }])
+    await edge()
+    await fails('select public.set_garden_enabled(false)', /permission denied/)
+  })
+  it('任何角色都不能直接讀寫花園資料表或內部函式', async () => {
+    for (const role of [() => as(null), () => as(STRANGER), () => as(DIRECTOR), edge]) {
+      await role()
+      for (const t of ['garden_plants', 'garden_tokens', 'garden_milestones']) {
+        await fails(`select * from private.${t}`, /permission denied/)
+        await fails(`delete from private.${t}`, /permission denied/)
+      }
+      await fails(`select private.garden_own('${A}', '2027-03-15')`, /permission denied/)
+    }
+  })
+  it('階段門檻與花種清單和前端一致', async () => {
+    for (const total of [0, 1, 2, 4, 7, 14, 15, 16, 30]) for (let count = 0; count <= total; count++) {
+      expect(await one('select private.garden_stage($1, $2) as r', [count, total]), `${count}/${total}`).toBe(stageFor(count, total)?.id ?? null)
+    }
+    await enable()
+    for (const [i, { id }] of FLOWERS.entries()) {
+      const r = await plant(await checkIn(await person(i), '2027-03-15'), id, '2027-03-15')
+      expect(r).toMatchObject({ enabled: true, flower: id, stage: 'seed', watered: true })
+      expect(Object.keys(r).sort()).toEqual(['enabled', 'flower', 'garden', 'stage', 'watered'])
+      expect(Object.keys(r.garden).sort()).toEqual(['exportable', 'final', 'species', 'watered'])
+    }
+  })
+  it('只接受今天的簽到憑證，不接受識別碼、補登或非實習日', async () => {
+    await enable()
+    const day = '2027-03-16'
+    const old = await checkIn(A, '2027-03-15')
+    const { id: manual } = (await rows(`insert into public.attendance_records (intern_id, date, status, source)
+      values ($1, $2, 'present', 'manual') returning id`, [B, day]))[0]!
+    for (const id of [old, manual, A, REQ, null]) await fails(PLANT, /請先完成今日簽到/, [id, 'tulip', HASH, day])
+    for (const id of [old, A]) await fails(TODAY, /請先完成今日簽到/, [id, HASH, day])
+    const id = await checkIn(A, day)
+    for (const bad of ['rose', '', null]) await fails(PLANT, /請選擇花種/, [id, bad, HASH, day])
+    await db.exec(`update public.settings set holidays = array['${day}'::date]`)
+    await fails(TODAY, /請先完成今日簽到/, [id, HASH, day])
+  })
+  it('種下後不能更換；重送不會多澆水', async () => {
+    await enable()
+    const id = await checkIn(A, '2027-03-15')
+    expect(await mine(id, '2027-03-15')).toMatchObject({ enabled: true, flower: null, stage: null, watered: false })
+    expect((await plant(id, 'tulip', '2027-03-15')).watered).toBe(true)
+    expect(await plant(id, 'tulip', '2027-03-15')).toMatchObject({ flower: 'tulip', watered: false })
+    await fails(PLANT, /不能更換/, [id, 'daisy', HASH, '2027-03-15'])
+    for (let i = 0; i < 100; i++) expect((await mine(id, '2027-03-15')).watered).toBe(false)
+    expect(await rows('select flower, waters from private.garden_plants')).toEqual([{ flower: 'tulip', waters: 1 }])
+  })
+  it('跨日成長、不回補選種前的日子，漏開的日子下次補上；請假與更正不會倒退', async () => {
+    await enable()
+    await checkIn(A, '2027-03-15')
+    const planted = await checkIn(A, '2027-03-16')
+    expect((await plant(planted, 'poppy', '2027-03-16')).stage).toBe('seed')
+    // 3/17、3/18 有簽到但沒開花園
+    for (const d of ['2027-03-17', '2027-03-18']) await checkIn(A, d)
+    expect(await mine(await checkIn(A, '2027-03-19'), '2027-03-19')).toMatchObject({ stage: 'seedling', watered: true })
+    // 主任把 3/17 改為請假、刪除 3/18；之後的狀態不倒退，回應也看不出更正
+    await db.exec(`update public.attendance_records set status = 'leave', source = 'manual' where date = '2027-03-17';
+      delete from public.attendance_records where date = '2027-03-18'`)
+    expect((await mine(await checkIn(A, '2027-03-22'), '2027-03-22')).stage).toBe('seedling')
+    // 最後一個實習日，缺席過也會盛開
+    expect((await mine(await checkIn(A, '2027-04-02'), '2027-04-02')).stage).toBe('bloom')
+  })
+  it('午夜以臺北時間換日；補課日可澆水，日期縮短不會出錯', async () => {
+    await enable()
+    await plant(await checkIn(A, '2027-03-15'), 'daisy', '2027-03-15')
+    const late = crypto.randomUUID()
+    await rows(CHECK_IN, [A, late, '2027-03-16T15:59:59Z'])
+    expect((await mine(late, '2027-03-16')).watered).toBe(true)
+    await fails(TODAY, /請先完成今日簽到/, [late, HASH, '2027-03-17'])
+    await db.exec(`update public.settings set makeup_days = '{2027-03-20}'`)
+    expect((await mine(await checkIn(A, '2027-03-20'), '2027-03-20')).watered).toBe(true)
+    await db.exec(`update public.settings set end_date = '2027-03-16', makeup_days = '{2027-03-20}'`)
+    expect((await shared('2027-03-20')).exportable).toBe(true)
+    // 沒有任何實習日
+    await db.exec(`update public.settings set start_date = '2027-03-20', end_date = '2027-03-21', makeup_days = '{}'`)
+    expect(await shared('2027-03-20')).toEqual({ species: [], watered: false, exportable: false, final: false })
+  })
+  it('花種每累積 3 人才一起公開，之後加入的 1、2 人不會改變畫面', async () => {
+    await enable()
+    const day = '2027-03-15'
+    await group(['tulip', 'daisy'], day)
+    expect((await shared(day)).species).toEqual([])
+    const more = async (i: number, flower: string, date: string) => plant(await checkIn(await person(i), date), flower, date)
+    await more(2, 'poppy', day)
+    expect((await shared(day)).species).toEqual(['daisy', 'poppy', 'tulip'])
+    await more(3, 'cosmos', '2027-03-16')
+    const own = await more(4, 'lavender', '2027-03-17')
+    expect(own.garden.species, '自己的回應也只有公開內容').toEqual(['daisy', 'poppy', 'tulip'])
+    expect((await shared('2027-03-18')).species).toEqual(['daisy', 'poppy', 'tulip'])
+    // 最後一天納入先前種下的，當天才種的隔天納入
+    await more(5, 'sunflower', '2027-04-01')
+    expect((await shared('2027-04-01')).species).toEqual(['cosmos', 'daisy', 'lavender', 'poppy', 'sunflower', 'tulip'])
+    await more(6, 'hydrangea', '2027-04-02')
+    expect((await shared('2027-04-02'))).toMatchObject({ exportable: true, final: false, species: expect.not.arrayContaining(['hydrangea']) })
+    expect((await shared('2027-04-03'))).toMatchObject({ exportable: true, final: true, species: expect.arrayContaining(['hydrangea']) })
+  })
+  it('只有 1、2 人參與時，最後也不公開花種', async () => {
+    await enable()
+    await group(['tulip', 'daisy'], '2027-03-15')
+    expect((await shared('2027-04-05')).species).toEqual([])
+  })
+  it('澆水里程碑只看前一天以前，達成後不會消失', async () => {
+    await enable()
+    // 4 天的實習，門檻為 8 次
+    await db.exec(`update public.settings set end_date = '2027-03-18'`)
+    const people = await group(['tulip', 'daisy', 'poppy'], '2027-03-15')
+    for (const d of ['2027-03-16', '2027-03-17']) for (const p of people) await checkIn(p, d)
+    expect((await shared('2027-03-17')).watered, '當天的簽到不影響').toBe(false)
+    expect((await shared('2027-03-18')).watered).toBe(true)
+    await db.exec('delete from public.attendance_records')
+    expect((await shared('2027-03-18')).watered).toBe(true)
+  })
+  it('唯讀憑證只能看共同花園；封存後仍可看但不能種，停用或撤銷後失效', async () => {
+    await enable()
+    const id = await checkIn(A, '2027-04-02')
+    await fails(SNAPSHOT, /憑證已失效/, [null, HASH, '2027-04-02'])
+    await fails(SNAPSHOT, /憑證已失效/, [null, null, '2027-04-02'])
+    await plant(id, 'tulip', '2027-04-02')
+    await fails(FINAL, /還沒盛開/, [HASH, '2027-04-01'])
+    const final = await one<{ garden: Shared }>(FINAL, [HASH, '2027-04-02'])
+    expect(Object.keys(final).sort()).toEqual(['days', 'environment', 'garden', 'school_name'])
+    await db.exec(`update public.settings set roster_public = false, archived_at = now()`)
+    expect((await one<{ garden: Shared }>(FINAL, [HASH, '2027-04-03'])).garden.final).toBe(true)
+    await fails(PLANT, /已封存/, [id, 'tulip', HASH, '2027-04-02'])
+    await fails(TODAY, /已封存/, [id, HASH, '2027-04-02'])
+    await db.exec('update public.settings set garden_enabled = false')
+    await fails(FINAL, /沒有開放/, [HASH, '2027-04-03'])
+    await db.exec('update public.settings set garden_enabled = true; delete from private.garden_tokens')
+    await fails(FINAL, /憑證已失效/, [HASH, '2027-04-03'])
+  })
+  it('停用名單不影響已種下的花；花園資料不含姓名、時間或可公開的識別碼', async () => {
+    await enable()
+    await group(['tulip', 'daisy', 'poppy'], '2027-03-15')
+    await db.exec(`update public.interns set inactive_since = '2027-03-16' where class_name = '301'`)
+    expect((await shared('2027-03-16')).species).toHaveLength(3)
+    expect(Object.keys((await rows('select * from private.garden_plants'))[0]!)).toEqual(['intern_id', 'flower', 'first_planted_date', 'waters', 'published'])
+    expect(Object.keys((await rows('select * from private.garden_tokens'))[0]!)).toEqual(['token_hash'])
+    expect(await rows(`select * from public.audit_log where table_name like 'garden%'`)).toEqual([])
+  })
+  it('對外函式使用伺服器當日', async () => {
+    const d = await openToday()
+    await enable()
+    const id = await checkIn(A, d)
+    await edge()
+    expect(await one('select public.public_garden_plant($1, $2, $3) as r', [id, 'tulip', HASH])).toMatchObject({ flower: 'tulip' })
+    expect(await one('select public.public_garden_today($1, $2) as r', [id, HASH])).toMatchObject({ watered: false })
+    expect(await one('select public.public_garden_snapshot($1, null) as r', [id])).toMatchObject({ species: [] })
+  })
+  it('刪除實習資料時清除花園並關閉開關，非主任不能刪除', async () => {
+    await enable()
+    await group(['tulip', 'daisy', 'poppy'], '2027-03-15')
+    await db.exec(`insert into private.garden_milestones values ('watered');
+      update public.settings set start_date = '2020-01-01', end_date = '2020-01-31'`)
+    await as(DIRECTOR)
+    await rows('select public.set_archived(true)')
+    await as(STRANGER)
+    await fails(`select public.delete_internship_data(true, '確認刪除')`, /只有人事主任/)
+    await as(DIRECTOR)
+    await rows(`select public.delete_internship_data(true, '確認刪除')`)
+    expect(await rows('select garden_enabled from public.settings')).toEqual([{ garden_enabled: false }])
+    await admin()
+    for (const t of ['garden_plants', 'garden_tokens', 'garden_milestones']) expect(await rows(`select * from private.${t}`), t).toEqual([])
   })
 })
 

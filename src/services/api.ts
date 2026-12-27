@@ -1,6 +1,7 @@
 import type {
   AdjustedStatus, AppMode, DateString, InternDraft, Settings, Snapshot,
 } from '../domain/types'
+import type { FlowerId, StageId } from '../domain/garden'
 import type { MoodScore } from '../domain/mood'
 
 /**
@@ -17,6 +18,42 @@ export interface PublicApi {
   sendMood(requestId: string, score: MoodScore): Promise<void>
   /** 簽到後選填。回傳當日全部留言，不含作者 */
   sendMessage(requestId: string, body: string): Promise<string[]>
+  /** 自己的花與共同花園，以今天簽到的請求編號為憑。同一天重複呼叫不會多澆水；未啟用時為 null */
+  gardenToday(requestId: string): Promise<MyGarden | null>
+  /** 種下後不能更換。重送同一花種會回傳原結果 */
+  gardenPlant(requestId: string, flower: FlowerId): Promise<MyGarden>
+  gardenSnapshot(credential: { requestId: string } | { readToken: string }): Promise<SharedGarden>
+  /** 紀念圖所需資料，最後一個實習日起提供 */
+  gardenFinal(readToken: string): Promise<FinalGarden>
+}
+
+/** 共同花園的全部公開內容。景觀由 gardenOn 依行事曆決定，不得加入人數、時間或個人進度 */
+export interface SharedGarden {
+  /** 累積 3 人以上才一起更新；人數不足時為空，畫面改用混合花種 */
+  species: FlowerId[]
+  /** 全體澆水是否達到里程碑，只計算到前一天 */
+  watered: boolean
+  exportable: boolean
+  /** 實習已結束，不會再加入新花 */
+  final: boolean
+}
+
+export interface MyGarden {
+  /** 尚未選種時為 null */
+  flower: FlowerId | null
+  stage: StageId | null
+  /** 這次呼叫是否剛澆水，用於決定是否播放動畫 */
+  watered: boolean
+  garden: SharedGarden
+  /** 只能看共同花園的憑證，不能用來選種、簽到或查看個人進度 */
+  readToken: string
+}
+
+export interface FinalGarden {
+  environment: AppMode
+  schoolName: string
+  days: DateString[]
+  garden: SharedGarden
 }
 
 export interface PublicInfo {

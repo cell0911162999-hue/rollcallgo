@@ -92,6 +92,42 @@ describe.skipIf(!url)('本機 Supabase', () => {
     expect(await server.public.sendMessage(requestId, '第二則')).toEqual(['大家加油！'])
   })
 
+  it('花園預設關閉；開啟後憑今天的簽到種花，兩支手機同時選種只有一種成立', async () => {
+    const { execFileSync } = await import('node:child_process')
+    const sql = (q: string) => execFileSync('docker', ['exec', 'supabase_db_rollcallgo', 'psql', '-U', 'postgres', '-qAtc', q]).toString().trim()
+    expect(await server.public.gardenToday(requestId)).toBeNull()
+    await expect(server.public.gardenPlant(requestId, 'tulip')).rejects.toThrow('沒有開放')
+    sql('update public.settings set garden_enabled = true')
+
+    expect(await server.public.gardenToday(requestId)).toMatchObject({ flower: null, stage: null })
+    for (const bad of [crypto.randomUUID(), person.id]) await expect(server.public.gardenToday(bad)).rejects.toThrow('請先完成今日簽到')
+    expect((await post({ action: 'garden_plant', request_id: requestId, flower: 'rose' })).status).toBe(409)
+    expect((await post({ action: 'garden_plant', request_id: requestId, flower: "x' or 1=1" })).status).toBe(400)
+    expect((await post({ action: 'garden_snapshot', intern_id: person.id })).status).toBe(400)
+
+    const race = await Promise.allSettled((['tulip', 'daisy'] as const).map((f) => server.public.gardenPlant(requestId, f)))
+    expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    const mine = (await server.public.gardenToday(requestId))!
+    expect(mine).toMatchObject({ stage: 'seed', watered: false, garden: { species: [], exportable: false, final: false } })
+    const again = await Promise.all([1, 2, 3].map(() => server.public.gardenToday(requestId)))
+    again.forEach((r) => expect(r).toEqual(mine))
+    expect(sql('select waters from private.garden_plants')).toBe('1')
+
+    const { readToken } = mine
+    expect(await server.public.gardenSnapshot({ readToken })).toEqual(mine.garden)
+    expect(await server.public.gardenSnapshot({ requestId })).toEqual(mine.garden)
+    await expect(server.public.gardenSnapshot({ readToken: '0'.repeat(64) })).rejects.toThrow('憑證已失效')
+    await expect(server.public.gardenFinal(readToken)).rejects.toThrow('還沒盛開')
+    // 唯讀憑證不能當成簽到憑證
+    expect((await post({ action: 'garden_plant', request_id: readToken, flower: 'tulip' })).status).toBe(400)
+    expect(sql(`select count(*) from private.garden_tokens where token_hash = '${readToken}'`), '資料庫只有雜湊').toBe('0')
+    for (const fn of ['public_garden_today', 'public_garden_plant', 'public_garden_snapshot', 'public_garden_final', 'set_garden_enabled']) {
+      expect((await anon.rpc(fn)).error, fn).toBeTruthy()
+    }
+    const burst = await Promise.all(Array.from({ length: 24 }, () => post({ action: 'garden_snapshot', read_token: readToken })))
+    expect(burst.map((r) => r.status)).toContain(429)
+  })
+
   it('同一人短時間大量嘗試會被擋下', async () => {
     const target = (await server.public.listInterns('102'))[0]!
     const results = await Promise.all(Array.from({ length: 14 }, () => post({ action: 'check_in', intern_id: target.id, request_id: crypto.randomUUID() })))

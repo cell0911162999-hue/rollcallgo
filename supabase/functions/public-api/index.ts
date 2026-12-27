@@ -15,9 +15,13 @@ const DEFAULT_ORIGINS = 'https://cell0911162999-hue.github.io'
 const MAX_BODY = 1000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CLASS_NAME = /^[1-6][0-9]{2}$/
+const TOKEN = /^[0-9a-f]{64}$/
 
 /** 每分鐘上限。全校實習生可能共用同一個校內 IP，因此不能設得太低 */
-const LIMITS = { readPerIp: 240, checkInPerIp: 60, checkInPerPerson: 10, checkInTotal: 300, extraPerIp: 120, extraPerPerson: 10 }
+const LIMITS = {
+  readPerIp: 240, checkInPerIp: 60, checkInPerPerson: 10, checkInTotal: 300, extraPerIp: 120, extraPerPerson: 10,
+  gardenPerIp: 240, gardenPerPerson: 20,
+}
 
 /** 可以直接顯示給使用者的錯誤 */
 class PublicError extends Error {
@@ -53,13 +57,19 @@ async function rpc(name: string, args: Record<string, unknown> = {}): Promise<un
   throw new Error(`${name} ${response.status} ${body?.code ?? ''}`)
 }
 
+const hex = (buffer: ArrayBuffer) => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('')
+
+async function hmac(text: string): Promise<string> {
+  const encoder = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secretKey()), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return hex(await crypto.subtle.sign('HMAC', key, encoder.encode(text)))
+}
+const sha256 = async (text: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+
 /** 只保存加鹽雜湊，不保存 IP；資料庫會清除超過一天的計數 */
 async function clientKey(request: Request): Promise<string> {
   const ip = request.headers.get('cf-connecting-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
-  const encoder = new TextEncoder()
-  const key = await crypto.subtle.importKey('raw', encoder.encode(secretKey()), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const hash = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(ip)))
-  return Array.from(hash.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('')
+  return (await hmac(ip)).slice(0, 32)
 }
 
 /** 與簽到分開呼叫，簽到失敗時計數才不會還原 */
@@ -71,6 +81,32 @@ async function limitExtra(requestId: unknown, client: string) {
   if (typeof requestId !== 'string' || !UUID.test(requestId)) throw new PublicError('請先完成今日簽到')
   await limit(`extra:${client}`, LIMITS.extraPerIp)
   await limit(`extra:${requestId.toLowerCase()}`, LIMITS.extraPerPerson)
+}
+
+/** 花園自己計數，輪詢再多也不會用掉簽到的額度 */
+async function limitGarden(credential: string, client: string) {
+  await limit(`garden:${client}`, LIMITS.gardenPerIp)
+  await limit(`garden:${credential}`, LIMITS.gardenPerPerson)
+}
+
+/**
+ * 以今天簽到的請求編號為憑。附上只能看共同花園的憑證，由請求編號推導，重送時不變；
+ * 資料庫只收到雜湊，無法還原，也無法對應到個人。
+ */
+async function gardenWrite(name: string, requestId: unknown, client: string, args: Record<string, unknown> = {}) {
+  if (typeof requestId !== 'string' || !UUID.test(requestId)) throw new PublicError('請先完成今日簽到')
+  const id = requestId.toLowerCase()
+  await limitGarden(id, client)
+  const token = await hmac(`garden-read:${id}`)
+  const result = await rpc(name, { p_request_id: id, p_token_hash: await sha256(token), ...args }) as { enabled: boolean }
+  return result.enabled ? { ...result, read_token: token } : result
+}
+
+async function tokenHash(token: unknown, client: string): Promise<string> {
+  if (typeof token !== 'string' || !TOKEN.test(token)) throw new PublicError('花園憑證已失效，請在下次簽到後重新開啟')
+  const hash = await sha256(token)
+  await limitGarden(hash, client)
+  return hash
 }
 
 const actions: Record<string, (input: Record<string, unknown>, client: string) => Promise<unknown>> = {
@@ -104,6 +140,21 @@ const actions: Record<string, (input: Record<string, unknown>, client: string) =
     await limitExtra(request_id, client)
     if (typeof body !== 'string' || !body.trim() || body.length > 200) throw new PublicError('請輸入 60 字以內的留言')
     return rpc('public_message', { p_request_id: request_id, p_body: body })
+  },
+  garden_today: ({ request_id }, client) => gardenWrite('public_garden_today', request_id, client),
+  async garden_plant({ request_id, flower }, client) {
+    if (typeof flower !== 'string' || !/^[a-z_]{1,20}$/.test(flower)) throw new PublicError('請選擇花種')
+    return gardenWrite('public_garden_plant', request_id, client, { p_flower: flower })
+  },
+  /** 只回傳共同花園。今天簽到的請求編號或唯讀憑證皆可 */
+  async garden_snapshot({ request_id, read_token }, client) {
+    if (request_id === undefined) return rpc('public_garden_snapshot', { p_request_id: null, p_token_hash: await tokenHash(read_token, client) })
+    if (typeof request_id !== 'string' || !UUID.test(request_id)) throw new PublicError('請先完成今日簽到')
+    await limitGarden(request_id.toLowerCase(), client)
+    return rpc('public_garden_snapshot', { p_request_id: request_id, p_token_hash: null })
+  },
+  async garden_final({ read_token }, client) {
+    return rpc('public_garden_final', { p_token_hash: await tokenHash(read_token, client) })
   },
 }
 

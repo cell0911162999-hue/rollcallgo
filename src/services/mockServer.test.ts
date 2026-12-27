@@ -184,3 +184,21 @@ it('心情與留言須先簽到、每日一次，且不含作者', async () => {
   expect((await api.load()).pulse).toMatchObject({ responses: 0, average: null, messages: [] })
   await expect(server.public.sendMood('mine', 5), '前一天的簽到不能用').rejects.toThrow('請先完成')
 })
+
+it('花園以今天的簽到為憑，種下後不能更換，重送不會多澆水', async () => {
+  await expect(server.public.gardenToday('not-checked-in')).rejects.toThrow('請先完成')
+  await checkIn(missingId, 'mine')
+  expect(await server.public.gardenToday('mine')).toMatchObject({ flower: null, stage: null })
+  const planted = await server.public.gardenPlant('mine', 'tulip')
+  expect(planted).toMatchObject({ flower: 'tulip', stage: 'seed', watered: true, garden: { species: [] } })
+  expect(await server.public.gardenToday('mine')).toEqual({ ...planted, watered: false })
+  await expect(server.public.gardenPlant('mine', 'daisy')).rejects.toThrow('不能更換')
+  const credential = { readToken: planted.readToken }
+  await expect(server.public.gardenSnapshot({ readToken: 'x' })).rejects.toThrow('失效')
+  expect(await server.public.gardenSnapshot(credential)).toMatchObject({ exportable: false })
+  await expect(server.public.gardenFinal(planted.readToken)).rejects.toThrow('還沒盛開')
+  now = taipeiDate('2027-04-02', '07:30')
+  await checkIn(missingId, 'last')
+  expect((await server.public.gardenToday('last'))!.stage).toBe('bloom')
+  expect(await server.public.gardenFinal(planted.readToken)).toMatchObject({ environment: 'test', garden: { exportable: true, final: false } })
+})

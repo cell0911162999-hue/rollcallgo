@@ -1,6 +1,6 @@
 import { supabaseConfig } from '../config/env'
 import type { AppMode, DateString } from '../domain/types'
-import { NetworkError, type PublicApi, type PublicIntern } from './api'
+import { NetworkError, type FinalGarden, type MyGarden, type PublicApi, type PublicIntern, type SharedGarden } from './api'
 import { clock } from './clock'
 
 const TIMEOUT_MS = 15_000
@@ -38,6 +38,12 @@ async function call<T>(action: string, input: Record<string, unknown> = {}): Pro
   }
 }
 
+type GardenResponse = { enabled: false } | (Omit<MyGarden, 'readToken'> & { enabled: true; read_token: string })
+
+function toMyGarden(r: GardenResponse): MyGarden | null {
+  return r.enabled ? { flower: r.flower, stage: r.stage, watered: r.watered, garden: r.garden, readToken: r.read_token } : null
+}
+
 /** 免登入端只使用 fetch，不載入 Supabase 套件，簽到頁才能維持輕量 */
 export function createSupabasePublicApi(): PublicApi {
   const info = async () => {
@@ -57,5 +63,13 @@ export function createSupabasePublicApi(): PublicApi {
     },
     async sendMood(requestId, score) { await call('mood', { request_id: requestId, score }) },
     sendMessage: (requestId, body) => call<string[]>('message', { request_id: requestId, body }),
+    gardenToday: async (requestId) => toMyGarden(await call<GardenResponse>('garden_today', { request_id: requestId })),
+    // 未啟用時後端回傳錯誤，因此成功時必有內容
+    gardenPlant: async (requestId, flower) => toMyGarden(await call<GardenResponse>('garden_plant', { request_id: requestId, flower }))!,
+    gardenSnapshot: (c) => call<SharedGarden>('garden_snapshot', 'requestId' in c ? { request_id: c.requestId } : { read_token: c.readToken }),
+    async gardenFinal(readToken) {
+      const r = await call<Omit<FinalGarden, 'schoolName'> & { school_name: string }>('garden_final', { read_token: readToken })
+      return { environment: r.environment, schoolName: r.school_name, days: r.days, garden: r.garden }
+    },
   }
 }

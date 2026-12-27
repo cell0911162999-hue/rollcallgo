@@ -3,12 +3,13 @@ import {
   buildRows, hasEnded, internshipDays, isActive, isInternshipDay, REASONS, STATUS_LABEL, validateSettings,
 } from '../domain/attendance'
 import { briefing } from '../domain/briefing'
+import { FLOWERS, stageFor, type FlowerId } from '../domain/garden'
 import { MIN_MOOD_RESPONSES, validateMessage } from '../domain/mood'
 import { validatePassword } from '../domain/password'
 import { validateDraft } from '../domain/roster'
 import { toDateString } from '../domain/time'
 import type { AdjustedStatus, AttendanceRecord, AuditEntry, InternDraft, Pulse } from '../domain/types'
-import { DELETE_PHRASE, NetworkError, SessionError, type Demo, type DirectorApi, type PublicApi, type RealtimeListener, type Server } from './api'
+import { DELETE_PHRASE, NetworkError, SessionError, type Demo, type DirectorApi, type MyGarden, type PublicApi, type RealtimeListener, type Server, type SharedGarden } from './api'
 import { clock } from './clock'
 import { RateLimiter } from './rateLimiter'
 
@@ -28,6 +29,9 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
   const messages = new Map([[pulse.date, pulse.messages]])
   const moodDone = new Set<string>()
   const messageDone = new Set<string>()
+  const plants = new Map<string, { flower: FlowerId; since: string; waters: number; published: boolean }>()
+  const gardenTokens = new Map<string, string>()
+  let gardenWatered = false
   let seq = 0
   let password: string | null = null
   const sessions = new Set<string>()
@@ -54,6 +58,43 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
     requireWritable()
     if (!db.records.some((r) => r.id === requestId && r.checkInAt && r.date === today())) throw new Error('請先完成今日簽到')
   }
+  /** 規則與 supabase/migrations 的 garden_* 函式相同 */
+  function gardenPerson(requestId: string): string {
+    requireCheckedIn(requestId)
+    if (!isInternshipDay(today(), db.settings)) throw new Error('請先完成今日簽到')
+    return db.records.find((r) => r.id === requestId)!.internId
+  }
+  const checkedDays = (internId: string, since: string, until: string) => db.records.filter((r) =>
+    r.internId === internId && r.checkInAt && r.date >= since && r.date <= until && isInternshipDay(r.date, db.settings))
+  function sharedGarden(): SharedGarden {
+    const days = internshipDays(db.settings)
+    const last = days.length > 0 && today() >= days.at(-1)!
+    const earlier = [...plants].map(([id, p]) => checkedDays(id, p.since, today()).filter((r) => r.date < today()).length).filter(Boolean)
+    if (earlier.length >= 3 && earlier.reduce((a, b) => a + b, 0) >= days.length * 2) gardenWatered = true
+    const shown = [...plants.values()].filter((p) => p.published || (last && p.since < today()))
+    return {
+      species: shown.length < 3 ? [] : FLOWERS.map((f) => f.id).filter((id) => shown.some((p) => p.flower === id)),
+      watered: gardenWatered, exportable: last, final: ended(),
+    }
+  }
+  function myGarden(requestId: string): MyGarden {
+    const internId = gardenPerson(requestId)
+    const readToken = gardenTokens.get(requestId) ?? randomToken(32)
+    gardenTokens.set(requestId, readToken)
+    const plant = plants.get(internId)
+    const count = plant ? checkedDays(internId, plant.since, today()).length : 0
+    const watered = !!plant && count > plant.waters
+    if (watered) plant.waters = count
+    const days = internshipDays(db.settings)
+    return {
+      flower: plant?.flower ?? null, watered, garden: sharedGarden(), readToken,
+      stage: !plant ? null : today() >= days.at(-1)! ? 'bloom' : stageFor(plant.waters, days.length)?.id ?? null,
+    }
+  }
+  function requireToken(token: string) {
+    if (![...gardenTokens.values()].includes(token)) throw new Error('花園憑證已失效，請在下次簽到後重新開啟')
+  }
+
   function pulseToday(): Pulse {
     const scores = moods.get(today()) ?? []
     return {
@@ -134,6 +175,29 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
         changed()
       }
       return list.map((m) => m.body)
+    },
+    // 原型一律開放花園；連線版由主任決定，預設關閉
+    async gardenToday(requestId) { return myGarden(requestId) },
+    async gardenPlant(requestId, flower) {
+      const internId = gardenPerson(requestId)
+      if (!FLOWERS.some((f) => f.id === flower)) throw new Error('請選擇花種')
+      const plant = plants.get(internId)
+      if (plant && plant.flower !== flower) throw new Error('你已經種下一朵花了，不能更換')
+      if (!plant) plants.set(internId, { flower, since: today(), waters: 0, published: false })
+      const pending = [...plants.values()].filter((p) => !p.published)
+      if (pending.length >= 3) pending.forEach((p) => { p.published = true })
+      return myGarden(requestId)
+    },
+    async gardenSnapshot(credential) {
+      if ('requestId' in credential) gardenPerson(credential.requestId)
+      else requireToken(credential.readToken)
+      return sharedGarden()
+    },
+    async gardenFinal(readToken) {
+      requireToken(readToken)
+      const garden = sharedGarden()
+      if (!garden.exportable) throw new Error('花園還沒盛開，最後一個實習日再來看看')
+      return { environment: 'test', schoolName: db.settings.schoolName, days: internshipDays(db.settings), garden }
     },
   }
 
@@ -251,6 +315,9 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       Object.assign(db, { interns: [], records: [], closures: [] })
       moods.clear()
       messages.clear()
+      plants.clear()
+      gardenTokens.clear()
+      gardenWatered = false
       db.retention = { rosterPublic: false }
       audit(DIRECTOR, item)
     },
@@ -304,6 +371,10 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       },
       sendMood: (id, score) => unstable(() => publicApi.sendMood(id, score)),
       sendMessage: (id, body) => unstable(() => publicApi.sendMessage(id, body)),
+      gardenToday: (id) => unstable(() => publicApi.gardenToday(id)),
+      gardenPlant: (id, flower) => unstable(() => publicApi.gardenPlant(id, flower)),
+      gardenSnapshot: (credential) => unstable(() => publicApi.gardenSnapshot(credential)),
+      gardenFinal: (token) => unstable(() => publicApi.gardenFinal(token)),
     },
     async signIn(attempt) {
       const wait = signIns.waitMinutes('device')
