@@ -1,5 +1,5 @@
 import { CalendarCheck, Footprints, GraduationCap, HandHeart, Sprout, Users, type LucideIcon } from 'lucide-react'
-import { cardFor, type BADGES, type BadgeId } from '../domain/journey'
+import type { BADGES, BadgeId } from '../domain/journey'
 
 const ICONS: Record<BadgeId, LucideIcon> = {
   first_step: Footprints,
@@ -25,15 +25,12 @@ export function Badge({ badge, earned }: { badge: (typeof BADGES)[number]; earne
   )
 }
 
-/** 解鎖當天的卡片 */
-export function DayCard({ day, heading: Heading = 'h2' }: { day: number; heading?: 'h2' | 'h3' }) {
-  const { title, en, zh } = cardFor(day)
+/** 當天的卡片，內容與簽到成功時看到的金句相同 */
+export function DayCard({ day, quote }: { day: number; quote: string }) {
   return (
     <section className="day-card" aria-label={`第 ${day} 天的卡片`}>
       <p className="day-card-day" lang="en">Day {String(day).padStart(2, '0')}</p>
-      <Heading>{title}</Heading>
-      <p lang="en">{en}</p>
-      <p>{zh}</p>
+      <Quote text={quote} />
     </section>
   )
 }

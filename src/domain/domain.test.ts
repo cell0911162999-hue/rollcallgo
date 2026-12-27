@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createMockSnapshot, DEMO_DATE } from '../data/mock'
 import { buildRows, hasEnded, internshipDays } from './attendance'
 import { briefing, dailySummary } from './briefing'
-import { BADGES, earnedBadges, CARDS, journeyState, openedCards } from './journey'
+import { BADGES, earnedBadges, journeyState, openedCards } from './journey'
 import { DATED_QUOTES, QUOTES, quoteFor } from './quotes'
 import { dateRange, taipeiDate, weekday } from './time'
 
@@ -33,7 +33,6 @@ describe('實習旅程', () => {
     expect(openedCards(days, '2027-03-15', ['2027-03-15'])).toBe(1)
     expect(openedCards(days, '2027-03-17', ['2027-03-15'])).toBe(2)
     expect(openedCards(days, '2027-04-03', [])).toBe(15)
-    expect(new Set(CARDS.map((c) => c.title)).size).toBe(15)
   })
   const ids = (today: string, kept: string[]) => earnedBadges(journeyState(days, today, kept)).map((b) => b.id)
   it('依實習日計算進度', () => {
@@ -51,10 +50,6 @@ describe('實習旅程', () => {
   })
   it('沒有本機紀念時不顯示徽章；非實習日的紀念不計', () => {
     expect(ids('2027-04-03', ['2027-03-20'])).toEqual([])
-  })
-  it('15 則雙語語錄且不重複', () => {
-    expect(new Set(CARDS.map((q) => q.en)).size).toBe(15)
-    expect(CARDS.every((q) => q.en && q.zh)).toBe(true)
   })
 })
 

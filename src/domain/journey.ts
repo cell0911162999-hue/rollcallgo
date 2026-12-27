@@ -42,24 +42,3 @@ export const openedCards = (days: DateString[], today: DateString, keepsakes: Da
   days.filter((d) => d < today || (d === today && keepsakes.includes(d))).length
 
 export const earnedBadges = (s: JourneyState) => BADGES.filter((b) => s.total > 0 && b.earned(s))
-
-/** 每個實習日解鎖一張卡：主題與原創語錄，非引用自他人著作 */
-export const CARDS: { title: string; en: string; zh: string }[] = [
-  { title: '踏進教室', en: 'A lesson begins the moment a child feels noticed.', zh: '孩子感到被看見的那一刻，課就開始了。' },
-  { title: '問一個好問題', en: 'You do not need every answer to ask a good question.', zh: '不必知道所有答案，也能問出好問題。' },
-  { title: '兩種語言', en: 'Two languages, one warm classroom.', zh: '兩種語言，同一間溫暖的教室。' },
-  { title: '慢下來等', en: 'Slow down. Someone is just about to understand.', zh: '慢一點，有人就快懂了。' },
-  { title: '一起勇敢', en: 'Mistakes are how a classroom learns to be brave.', zh: '教室是在一次次出錯中，學會勇敢的。' },
-  { title: '先聽再說', en: 'Listen first; the plan can wait a minute.', zh: '先聽孩子說，教案可以等一分鐘。' },
-  { title: '日常的力量', en: 'Small routines hold up big days.', zh: '小小的日常，撐起重要的日子。' },
-  { title: '看見眼前的孩子', en: 'Teach the child in front of you, not the page behind you.', zh: '教眼前的孩子，而不是身後的那一頁。' },
-  { title: '打開一扇窗', en: 'A new word is a new window. Open one today.', zh: '每個新單字都是一扇窗，今天也開一扇。' },
-  { title: '保持從容', en: 'Your calm is part of the lesson.', zh: '你的從容，也是課程的一部分。' },
-  { title: '明天再試', en: 'Watch, try, reflect, and try again tomorrow.', zh: '觀察、嘗試、回想，明天再試一次。' },
-  { title: '交換點子', en: 'Good teachers borrow ideas and return them better.', zh: '好老師會借用點子，再把它變得更好還回去。' },
-  { title: '教室裡的笑聲', en: 'Laughter means the room feels safe.', zh: '有笑聲，代表這裡讓人安心。' },
-  { title: '悄悄長大', en: 'Growth is quiet, but the children will hear it.', zh: '成長很安靜，但孩子聽得見。' },
-  { title: '教學相長', en: 'You came to learn to teach, and you taught us to learn.', zh: '你來學習教書，也教會了我們學習。' },
-]
-
-export const cardFor = (day: number) => CARDS[(Math.max(1, day) - 1) % CARDS.length]!

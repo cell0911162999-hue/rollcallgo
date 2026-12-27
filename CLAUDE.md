@@ -158,7 +158,8 @@ daily attendance entirely from a phone.
 - One card per internship day. Today's card opens only after the server confirms the check-in; past days are always
   open, so leave or absence never leaves a visible gap.
 - Humorous quotes (src/domain/quotes.ts) use Taiwanese teacher-education humor, never preachy. Selection order: specific date,
-  schedule milestone, general list. The same intern sees the same quote all day, and only after a confirmed check-in.
+  schedule milestone, general list. Every quote comes from the director's own lists; never write new ones. The day's card shows
+  the same quote as the completion screen. The same intern sees the same quote all day, and only after a confirmed check-in.
 - Overall completion follows the valid internship days. The personal count comes from this device and is labelled as such;
   never read it from official attendance.
 - A successful check-in plays a short synthesized chime and a light vibration, never before confirmation. The sound

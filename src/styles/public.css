@@ -39,7 +39,7 @@
 .today-card { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--teal); }
 .day-card { display: grid; gap: 4px; padding: 16px; border-radius: 16px; background: var(--teal); color: #fff; text-align: center; text-wrap: balance; }
 .day-card-day { font-weight: 600; letter-spacing: 0.04em; }
-.day-card h2 { margin-bottom: 8px; font-size: 1.75rem; line-height: 1.3; }
+.day-card .quote { color: inherit; }
 
 /* 依序：打勾、金句、進度線。動態偏好為減少時直接顯示結果 */
 .receipt-icon { animation: pop 0.35s ease-out; }

@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom'
 import { Badge, DayCard } from '../components/JourneyParts'
 import { InstallHint } from '../components/InstallHint'
 import { PublicShell } from '../components/PublicShell'
-import { BADGES, cardFor, earnedBadges, journeyState, openedCards, type JourneyState } from '../domain/journey'
+import { BADGES, earnedBadges, journeyState, openedCards, type JourneyState } from '../domain/journey'
+import { quoteFor } from '../domain/quotes'
 import { formatShortDate, toDateString } from '../domain/time'
 import type { PublicInfo } from '../services/api'
 import { gardenKeepsake, journeyKeepsakes, lastSelection, soundOff } from '../services/deviceStorage'
@@ -19,10 +20,8 @@ export function JourneyPage() {
   const [preview, setPreview] = useState(false)
   const [picked, setPicked] = useState<number | null>(null)
   const [muted, setMuted] = useState(soundOff.read)
-  const [keepsakes] = useState(() => {
-    const last = lastSelection.read()
-    return last ? journeyKeepsakes.read(last.internId) : []
-  })
+  const [internId] = useState(() => lastSelection.read()?.internId ?? '')
+  const [keepsakes] = useState(() => journeyKeepsakes.read(internId))
   useEffect(() => {
     setFailed(false)
     server.public.getInfo().then(setInfo).catch(() => setFailed(true))
@@ -60,7 +59,7 @@ export function JourneyPage() {
           <section className="finale" aria-labelledby="finale-title">
             <p lang="en">Mission Complete</p>
             <h1 id="finale-title">謝謝你，老師。</h1>
-            <p>從 {formatShortDate(days[0]!)}到 {formatShortDate(days.at(-1)!)}，{state.total} 個實習日。你走進教室，也走進了孩子的日常。</p>
+            <p>從 {formatShortDate(days[0]!)}到 {formatShortDate(days.at(-1)!)}，{state.total} 個實習日。</p>
             <p className="finale-school">{info.schoolName}</p>
             <p className="finale-note">紀念畫面，可截圖保存。這不是實習證明或出勤證明。</p>
           </section>
@@ -72,7 +71,7 @@ export function JourneyPage() {
         </header>
 
         <section className="deck" aria-label="每日卡片">
-          {shown > 0 && <div key={shown} aria-live="polite"><DayCard day={shown} /></div>}
+          {shown > 0 && <div key={shown} aria-live="polite"><DayCard day={shown} quote={quoteFor(days[shown - 1]!, days, internId)} /></div>}
           <ol className="day-grid">
             {days.map((d, i) => {
               const n = i + 1
@@ -80,7 +79,7 @@ export function JourneyPage() {
               return (
                 <li key={d}>
                   {n <= opened ? (
-                    <button type="button" aria-pressed={n === shown} aria-label={`第 ${n} 天，${date}，${cardFor(n).title}`} onClick={() => setPicked(n)}>
+                    <button type="button" aria-pressed={n === shown} aria-label={`第 ${n} 天，${date}`} onClick={() => setPicked(n)}>
                       <strong>{n}</strong><span>{date}</span>
                     </button>
                   ) : (
