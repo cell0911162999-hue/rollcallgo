@@ -52,8 +52,13 @@ export function useBoardLayout({ groups, viewKey, filtered, matches, hold, board
   useLayoutEffect(() => {
     const el = board.current
     if (!el) return
-    const cards = [...el.querySelectorAll<HTMLElement>(':scope > [data-class]')]
-    const places = new Map(cards.map((c) => [c.dataset.class!, { top: c.offsetTop, left: c.offsetLeft, bottom: c.offsetTop + c.offsetHeight }]))
+    const cards = [...el.querySelectorAll<HTMLElement>('[data-class]')]
+    // 標題與展開的名單是同一格的前後兩個元素
+    const places = new Map(cards.map((c) => {
+      const people = c.nextElementSibling as HTMLElement
+      const last = people.hidden ? c : people
+      return [c.dataset.class!, { top: c.offsetTop, left: c.offsetLeft, bottom: last.offsetTop + last.offsetHeight }]
+    }))
     const before = previous.current
     previous.current = { key: viewKey, signature, places }
     if (!before || before.key !== viewKey || before.signature === signature) return
@@ -69,8 +74,8 @@ export function useBoardLayout({ groups, viewKey, filtered, matches, hold, board
       const from = before.places.get(card.dataset.class!)
       const to = places.get(card.dataset.class!)!
       if (from && (from.top !== to.top || from.left !== to.left)) {
-        card.animate(
-          [{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }],
+        for (const part of card.parentElement!.children) part.animate(
+          [{ transform: `translate(${part === card ? from.left - to.left : 0}px, ${from.top - to.top}px)` }, { transform: 'none' }],
           { duration: 320, easing: 'ease-out' },
         )
       }

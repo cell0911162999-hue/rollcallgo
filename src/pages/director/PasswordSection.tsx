@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { MIN_PASSWORD, validatePassword } from '../../domain/password'
@@ -6,11 +7,10 @@ import { useApp } from '../../state/AppState'
 export function PasswordSection() {
   const [open, setOpen] = useState(false)
   return (
-    <section aria-labelledby="password-title">
-      <h2 id="password-title" className="section-title">主任密碼</h2>
-      <button type="button" className="button secondary large" aria-haspopup="dialog" onClick={() => setOpen(true)}>更改密碼</button>
+    <>
+      <button type="button" className="setting-row" aria-haspopup="dialog" onClick={() => setOpen(true)}>更改密碼<ChevronRight size={18} aria-hidden /></button>
       {open && <PasswordDialog onClose={() => setOpen(false)} />}
-    </section>
+    </>
   )
 }
 

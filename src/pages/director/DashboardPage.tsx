@@ -1,4 +1,4 @@
-import { ChevronDown, CircleAlert, CircleCheck } from 'lucide-react'
+import { CircleAlert, CircleCheck } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { PersonRow } from '../../components/PersonRow'
 import { STATUS_ICON } from '../../components/StatusBadge'
@@ -15,8 +15,7 @@ import { useBoardLayout } from './useBoardLayout'
 /** 連線正常時只佔一行小字，中斷時才展開說明 */
 function LiveStatus() {
   const { live, server } = useApp()
-  if (live.connected === null) return <p className="live" role="status">連線中</p>
-  if (live.connected) return <p className="live" role="status"><i aria-hidden />{server.demo ? '模擬同步中' : '即時同步中'}</p>
+  if (live.connected !== false) return <p className="live" role="status">{live.connected && <i aria-hidden />}{live.connected === null ? '連線中' : server.demo ? '模擬同步中' : '即時同步中'}</p>
   return (
     <div className="live-off" role="status">
       <p><strong>連線中斷</strong>{live.updatedAt && ` · 最後更新 ${toTimeString(live.updatedAt)}`}</p>
@@ -63,15 +62,18 @@ export function DashboardPage() {
   return (
     <div className="page dashboard">
       <div className="overview">
-        <LiveStatus />
         <section className="stats" aria-label="今日出勤統計">
-          <div className="counters">{stat('present')}{stat('missing')}</div>
+          <div className="counters">{stat('present')}{stat('missing')}
+            {(day.leave > 0 || day.absent > 0) && (
+              <div className="exceptions">{day.leave > 0 && stat('leave')}{day.absent > 0 && stat('absent')}</div>
+            )}
+          </div>
           <div className="progress" aria-hidden><i style={{ width: `${(day.present / day.expected) * 100}%` }} /></div>
         </section>
-        <p className="totals"><span>應到 {day.expected}</span><span>完成率 {Math.round((day.present / day.expected) * 100)}%</span></p>
-        {(day.leave > 0 || day.absent > 0) && (
-          <div className="exceptions">{day.leave > 0 && stat('leave')}{day.absent > 0 && stat('absent')}</div>
-        )}
+        <div className="totals">
+          <p><span>應到 {day.expected}</span><span>完成率 {Math.round((day.present / day.expected) * 100)}%</span></p>
+          <LiveStatus />
+        </div>
         <p className={day.settled ? 'all-done' : 'sr-only'} aria-live="polite">
           {!day.settled ? `還有 ${day.missing} 人未簽到` : day.present === day.expected ? '今日全到！' : '今日出勤確認完成'}
         </p>
@@ -91,12 +93,11 @@ export function DashboardPage() {
             const open = toggled[key] ?? defaultOpen
             const Icon = missing ? CircleAlert : CircleCheck
             return (
-              <li key={className} data-class={className}>
-                <h2 className={missing ? 'status-missing' : 'status-present'}>
+              <li key={className}>
+                <h2 data-class={className} className={missing ? 'status-missing' : 'status-present'}>
                   <button type="button" aria-expanded={open} aria-controls={`class-${className}`} onClick={() => setToggled({ ...toggled, [key]: !open })}>
                     <strong>{className} 班</strong>
-                    <span><Icon size={16} aria-hidden />{missing ? `${missing} 人未簽到` : '已確認'}</span>
-                    <ChevronDown className="chevron" size={18} aria-hidden />
+                    <span><Icon size={16} aria-hidden />{missing ? <>{missing} 人<span className="sr-only">未簽到</span></> : '已確認'}</span>
                   </button>
                 </h2>
                 <ul className="people" id={`class-${className}`} hidden={!open}>

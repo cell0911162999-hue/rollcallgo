@@ -15,8 +15,7 @@ export function RetentionSection() {
   const archived = retention.archivedAt
 
   return (
-    <section aria-labelledby="retention-title">
-      <h2 id="retention-title" className="section-title">資料保存</h2>
+    <section aria-label="資料保存">
       <label className="switch">
         <span>簽到頁姓名選單
           <small>{archived ? '已封存，停止提供' : ended ? '實習已結束，自動停止提供' : retention.rosterPublic ? '任何人開啟簽到頁都能看到班級與姓名' : '已停用，無法自助簽到'}</small>
@@ -28,14 +27,14 @@ export function RetentionSection() {
       </label>
       <label className="switch">
         <span>實習花園
-          <small>{retention.gardenEnabled ? '簽到成功後可以選一朵花種下，選填，不影響出勤' : '已關閉，簽到後不會出現花園'}</small>
+          <small>{retention.gardenEnabled ? '簽到後可選一朵花種下，不影響出勤' : '已關閉'}</small>
         </span>
         <input
           type="checkbox" role="switch" checked={retention.gardenEnabled} disabled={!!archived}
           onChange={(e) => void run(() => api.setGardenEnabled(e.target.checked), e.target.checked ? '已開啟花園' : '已關閉花園，種下的花會保留')}
         />
       </label>
-      {!ended && !archived ? <p className="hint">實習結束後，可在這裡封存與刪除資料。</p> : (
+      {!ended && !archived ? <p className="setting-note">資料保存<small>實習結束後，可在這裡封存與刪除資料</small></p> : (
         <div className="retention-actions">
           <Link className="button secondary" to="/director/records/reports">匯出報表</Link>
           {archived ? (

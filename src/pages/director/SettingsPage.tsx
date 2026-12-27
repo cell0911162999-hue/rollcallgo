@@ -1,5 +1,6 @@
-import { X } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Dialog } from '../../components/Dialog'
 import { InstallHint } from '../../components/InstallHint'
 import { internshipDays, validateSettings } from '../../domain/attendance'
 import { formatShortDate } from '../../domain/time'
@@ -39,14 +40,33 @@ function DateList({ label, dates, onChange }: {
   )
 }
 
+/** 每個項目一行，詳細內容點開才出現 */
 export function SettingsPage() {
-  const { api, run, signOut } = useApp()
+  const { signOut } = useApp()
+  const { settings } = useData()
+  const [editing, setEditing] = useState(false)
+  return (
+    <div className="page settings">
+      <button type="button" className="setting-row" aria-haspopup="dialog" onClick={() => setEditing(true)}>
+        <span>實習期間<small>{formatShortDate(settings.startDate)}至 {formatShortDate(settings.endDate)}，{internshipDays(settings).length} 個實習日</small></span>
+        <ChevronRight size={18} aria-hidden />
+      </button>
+      <PasswordSection />
+      <RetentionSection />
+      <InstallHint />
+      <button type="button" className="button secondary large" onClick={signOut}>登出</button>
+      {editing && <PeriodDialog onClose={() => setEditing(false)} />}
+    </div>
+  )
+}
+
+function PeriodDialog({ onClose }: { onClose(): void }) {
+  const { api, run } = useApp()
   const { settings, retention } = useData()
   const [form, setForm] = useState<Settings>(settings)
   const set = (patch: Partial<Settings>) => setForm((f) => ({ ...f, ...patch }))
   const errors = validateSettings(form)
   const dirty = JSON.stringify(form) !== JSON.stringify(settings)
-  const days = form.startDate && form.endDate ? internshipDays(form).length : 0
 
   const input = (key: 'schoolName' | 'startDate' | 'endDate', label: string, type: string) => (
     <label className="field">
@@ -55,33 +75,26 @@ export function SettingsPage() {
     </label>
   )
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!errors.length) void run(() => api.saveSettings(form), '已儲存設定')
+    if (!errors.length && await run(() => api.saveSettings(form), '已儲存設定')) onClose()
   }
 
   return (
-    <div className="page settings">
+    <Dialog title="實習期間" onClose={onClose} dismissable={!dirty}>
       <form onSubmit={submit} noValidate>
-        <fieldset disabled={!!retention.archivedAt}>
-          <legend className="section-title">實習期間<span>{days} 個實習日</span></legend>
+        <fieldset className="dialog-body" disabled={!!retention.archivedAt}>
           {input('schoolName', '學校名稱', 'text')}
           <div className="pair">{input('startDate', '開始日期', 'date')}{input('endDate', '結束日期', 'date')}</div>
           <DateList label="停課日" dates={form.holidays} onChange={(holidays) => set({ holidays })} />
           <DateList label="補課日" dates={form.makeupDays} onChange={(makeupDays) => set({ makeupDays })} />
           {errors.length > 0 && <ul className="error-box" role="alert">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
-          {dirty && (
-            <div className="save-bar">
-              <button type="button" className="button secondary" onClick={() => setForm(settings)}>捨棄變更</button>
-              <button type="submit" className="button primary" disabled={errors.length > 0}>儲存設定</button>
-            </div>
-          )}
         </fieldset>
+        <footer className="dialog-footer">
+          <button type="button" className="button" onClick={onClose}>取消</button>
+          <button type="submit" className="button primary" disabled={!dirty || errors.length > 0}>儲存設定</button>
+        </footer>
       </form>
-      <PasswordSection />
-      <RetentionSection />
-      <InstallHint />
-      <button type="button" className="button secondary large" onClick={signOut}>登出</button>
-    </div>
+    </Dialog>
   )
 }

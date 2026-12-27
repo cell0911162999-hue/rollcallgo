@@ -117,6 +117,9 @@ Use progressive disclosure: show the primary task first and reveal details on de
   is opened. Show leave and absent counts only when non-zero.
 - Today's mood average and messages sit below the class rows, and only when someone has responded.
 - Manual entry, leave, absence, and change history live in the per-person sheet.
+- Every director page shows its key information on one phone screen. Classes are two-column tiles, people sit side by side
+  on one line per class, records show one day at a time, and settings are one-line rows that open a panel.
+  Long lists may scroll only when there are more classes or people than fit.
 - Bottom navigation: 總覽, 名冊, 紀錄. Settings open from the gear icon at the top right.
 - Colors: primary #164E63, background #FAFAF9, text #202C2D, secondary text #64748B, checked in #16803C,
   not checked in #C62828, leave #2563EB, absent #64748B.

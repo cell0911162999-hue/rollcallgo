@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { rangeError, RecordFilters, type RangeFilter } from '../../components/RecordFilters'
+import { ClassField, RangeFields, rangeError, type RangeFilter } from '../../components/RecordFilters'
 import { buildRows, internshipDays, STATUS_LABEL, STATUSES, summarize } from '../../domain/attendance'
 import { addDays, toDateString, toTimeString, weekday } from '../../domain/time'
 import type { AttendanceStatus } from '../../domain/types'
@@ -8,24 +8,27 @@ import { downloadSheet, type Cell } from '../../services/excel'
 import { useApp, useData, useNow } from '../../state/AppState'
 
 type ReportType = 'summary' | 'detail'
-const PREVIEW_ROWS = 10
+const PREVIEW_ROWS = 50
 const SOURCE_LABEL = { self: '自助簽到', manual: '人工補登' }
 
 export function ReportsPage() {
   const { run } = useApp()
   const data = useData()
   const now = useNow()
-  const [range, setRange] = useState<RangeFilter>({ from: data.settings.startDate, to: toDateString(now), className: '' })
+  const [period, setPeriod] = useState<'all' | 'week' | 'today' | 'custom'>('all')
+  const [custom, setCustom] = useState({ from: data.settings.startDate, to: toDateString(now) })
+  const [className, setClassName] = useState('')
   const [type, setType] = useState<ReportType>('summary')
 
   const today = toDateString(now)
   const monday = addDays(today, -((weekday(today) || 7) - 1))
   const days = internshipDays(data.settings)
-  const presets: [string, string, string][] = [
-    ['今日', today, today],
-    ['本週', monday, addDays(monday, 6)],
-    ['全實習期間', days[0] ?? data.settings.startDate, days.at(-1) ?? data.settings.endDate],
-  ]
+  const periods = {
+    all: { label: '全實習期間', from: days[0] ?? data.settings.startDate, to: days.at(-1) ?? data.settings.endDate },
+    week: { label: '本週', from: monday, to: addDays(monday, 6) },
+    today: { label: '今日', from: today, to: today },
+  }
+  const range: RangeFilter = { ...(period === 'custom' ? custom : periods[period]), className }
 
   const error = rangeError(range)
   const rows = error ? [] : buildRows(data, range.from, range.to, now)
@@ -69,22 +72,22 @@ export function ReportsPage() {
           <label key={v}><input type="radio" name="report" checked={type === v} onChange={() => setType(v)} /><span>{label}</span></label>
         ))}
       </fieldset>
-      <div className="presets" role="group" aria-label="快速選擇期間">
-        {presets.map(([label, from, to]) => (
-          <button
-            key={label} type="button" className="button secondary" aria-pressed={range.from === from && range.to === to}
-            onClick={() => setRange({ ...range, from, to })}
-          >{label}</button>
-        ))}
-      </div>
       <div className="filters">
-        <RecordFilters value={range} onChange={setRange} classes={[...new Set(data.interns.map((i) => i.className))].sort()} />
+        <label className="field">
+          <span>期間</span>
+          <select value={period} onChange={(e) => setPeriod(e.target.value as typeof period)}>
+            {Object.entries(periods).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+            <option value="custom">自訂</option>
+          </select>
+        </label>
+        <ClassField value={className} onChange={setClassName} classes={[...new Set(data.interns.map((i) => i.className))].sort()} />
+        {period === 'custom' && <RangeFields value={custom} onChange={setCustom} />}
       </div>
       {error ? <p className="error-box" role="alert">{error}</p> : body.length === 0 ? (
         <p className="empty-line">這段期間沒有可匯出的紀錄。</p>
       ) : (
         <>
-          <div className="table-wrap" tabIndex={0} role="region" aria-label="報表預覽">
+          <div className="table-wrap report-preview" tabIndex={0} role="region" aria-label="報表預覽">
             <table className="data-table">
               <thead><tr>{header.map((h) => <th key={h}>{h}</th>)}</tr></thead>
               <tbody>
