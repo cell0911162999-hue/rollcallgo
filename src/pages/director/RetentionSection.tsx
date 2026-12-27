@@ -26,6 +26,15 @@ export function RetentionSection() {
           onChange={(e) => void run(() => api.setRosterPublic(e.target.checked), e.target.checked ? '已開放姓名選單' : '已停用姓名選單')}
         />
       </label>
+      <label className="switch">
+        <span>實習花園
+          <small>{retention.gardenEnabled ? '簽到成功後可以選一朵花種下，選填，不影響出勤' : '已關閉，簽到後不會出現花園'}</small>
+        </span>
+        <input
+          type="checkbox" role="switch" checked={retention.gardenEnabled} disabled={!!archived}
+          onChange={(e) => void run(() => api.setGardenEnabled(e.target.checked), e.target.checked ? '已開啟花園' : '已關閉花園，種下的花會保留')}
+        />
+      </label>
       {!ended && !archived ? <p className="hint">實習結束後，可在這裡封存與刪除資料。</p> : (
         <div className="retention-actions">
           <Link className="button secondary" to="/director/records/reports">匯出報表</Link>

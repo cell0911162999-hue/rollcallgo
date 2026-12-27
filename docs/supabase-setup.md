@@ -70,13 +70,9 @@ insert into public.directors select id from auth.users where email = 'director@r
 1. 正式專案先匯出報表備份。
 2. 在 SQL Editor 執行一次 `supabase/migrations/20261227000100_garden.sql`。只新增資料表、函式與一個開關，不更動既有資料。
 3. 重新部署 `public-api`。順序不可顛倒：先資料庫，再函式，最後才是網站。舊版網站可繼續使用。
-4. 測試專案由管理者在 SQL Editor 開啟（網站的開關完成前暫用）：
+4. 網站更新後，由主任在設定頁開啟「實習花園」。
 
-```sql
-update public.settings set garden_enabled = true;
-```
-
-**停用：** 將上面的 `true` 改為 `false`。花園立即停止，已種下的花保留，簽到不受影響。一般情況只需停用，不需移除資料表。
+**停用：** 在同一處關閉。花園立即停止，已種下的花保留，簽到不受影響。一般情況只需停用，不需移除資料表。
 **撤銷所有唯讀憑證：** `delete from private.garden_tokens;`
 
 正式專案的建立與上線時程見[正式上線步驟](go-live.md)。

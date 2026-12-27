@@ -65,7 +65,7 @@ const DEMO_MESSAGES = ['今天的教室很明亮，大家加油！', '第八天�
 
 export const createMockSnapshot = (): Snapshot =>
   structuredClone({
-    environment: 'test', interns, settings, retention: { rosterPublic: true },
+    environment: 'test', interns, settings, retention: { rosterPublic: true, gardenEnabled: true },
     records: [...pastRecords(), ...todayRecords], closures: [], audit: [],
     pulse: { date: DEMO_DATE, responses: 0, average: null, messages: DEMO_MESSAGES.map((body, i) => ({ id: `message-${i}`, body })) },
   })

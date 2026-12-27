@@ -18,9 +18,11 @@ interface InfoResponse {
  * 呼叫 Edge Function。沒有收到回應或伺服器異常時，請求可能已處理也可能沒有，
  * 一律拋出 NetworkError，由使用者以同一請求編號重送。
  */
-async function call<T>(action: string, input: Record<string, unknown> = {}): Promise<T> {
+async function call<T>(action: string, input: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const abort = () => controller.abort()
+  const timer = setTimeout(abort, TIMEOUT_MS)
+  signal?.addEventListener('abort', abort)
   try {
     const response = await fetch(`${supabaseConfig.url}/functions/v1/public-api`, {
       method: 'POST', cache: 'no-store', signal: controller.signal,
@@ -35,6 +37,7 @@ async function call<T>(action: string, input: Record<string, unknown> = {}): Pro
     throw new NetworkError()
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
   }
 }
 
@@ -66,7 +69,8 @@ export function createSupabasePublicApi(): PublicApi {
     gardenToday: async (requestId) => toMyGarden(await call<GardenResponse>('garden_today', { request_id: requestId })),
     // 未啟用時後端回傳錯誤，因此成功時必有內容
     gardenPlant: async (requestId, flower) => toMyGarden(await call<GardenResponse>('garden_plant', { request_id: requestId, flower }))!,
-    gardenSnapshot: (c) => call<SharedGarden>('garden_snapshot', 'requestId' in c ? { request_id: c.requestId } : { read_token: c.readToken }),
+    gardenSnapshot: (c, signal) =>
+      call<SharedGarden>('garden_snapshot', 'requestId' in c ? { request_id: c.requestId } : { read_token: c.readToken }, signal),
     async gardenFinal(readToken) {
       const r = await call<Omit<FinalGarden, 'schoolName'> & { school_name: string }>('garden_final', { read_token: readToken })
       return { environment: r.environment, schoolName: r.school_name, days: r.days, garden: r.garden }

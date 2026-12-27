@@ -91,6 +91,9 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       stage: !plant ? null : today() >= days.at(-1)! ? 'bloom' : stageFor(plant.waters, days.length)?.id ?? null,
     }
   }
+  function requireGarden() {
+    if (!db.retention.gardenEnabled) throw new Error('花園目前沒有開放')
+  }
   function requireToken(token: string) {
     if (![...gardenTokens.values()].includes(token)) throw new Error('花園憑證已失效，請在下次簽到後重新開啟')
   }
@@ -176,9 +179,10 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       }
       return list.map((m) => m.body)
     },
-    // 原型一律開放花園；連線版由主任決定，預設關閉
-    async gardenToday(requestId) { return myGarden(requestId) },
+    // 原型預設開啟花園；連線版預設關閉
+    async gardenToday(requestId) { return db.retention.gardenEnabled ? myGarden(requestId) : null },
     async gardenPlant(requestId, flower) {
+      requireGarden()
       const internId = gardenPerson(requestId)
       if (!FLOWERS.some((f) => f.id === flower)) throw new Error('請選擇花種')
       const plant = plants.get(internId)
@@ -189,11 +193,13 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       return myGarden(requestId)
     },
     async gardenSnapshot(credential) {
+      requireGarden()
       if ('requestId' in credential) gardenPerson(credential.requestId)
       else requireToken(credential.readToken)
       return sharedGarden()
     },
     async gardenFinal(readToken) {
+      requireGarden()
       requireToken(readToken)
       const garden = sharedGarden()
       if (!garden.exportable) throw new Error('花園還沒盛開，最後一個實習日再來看看')
@@ -302,9 +308,14 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       db.retention.rosterPublic = value
       audit(DIRECTOR, value ? '開放簽到頁姓名選單' : '停用簽到頁姓名選單')
     },
+    async setGardenEnabled(value) {
+      requireWritable()
+      db.retention.gardenEnabled = value
+      audit(DIRECTOR, `${value ? '開啟' : '關閉'}實習花園`)
+    },
     async setArchived(value) {
       if (value && !ended()) throw new Error('實習結束後才能封存')
-      db.retention = value ? { rosterPublic: false, archivedAt: now().toISOString() } : { rosterPublic: false }
+      db.retention = { rosterPublic: false, gardenEnabled: db.retention.gardenEnabled, ...(value && { archivedAt: now().toISOString() }) }
       audit(DIRECTOR, value ? '封存實習資料' : '解除封存')
     },
     async deleteInternshipData(backupConfirmed, confirmation) {
@@ -318,7 +329,7 @@ export function createMockServer(now: () => Date, realClock: () => number = Date
       plants.clear()
       gardenTokens.clear()
       gardenWatered = false
-      db.retention = { rosterPublic: false }
+      db.retention = { rosterPublic: false, gardenEnabled: false }
       audit(DIRECTOR, item)
     },
   }

@@ -2,11 +2,13 @@
  * 只存在這台裝置的便利與紀念資料。任何人都能修改，不是身分憑證，也不是出勤紀錄；
  * 後端不會收到或信任這些內容。瀏覽器停用儲存空間時安靜略過。
  */
-import type { DateString } from '../domain/types'
+import { FLOWER_IDS, STAGE_IDS, type FlowerId, type StageId } from '../domain/gardenIds'
+import type { AppMode, DateString } from '../domain/types'
 
 const SELECTION = 'rollcallgo:last-selection'
 const JOURNEY = 'rollcallgo:journey'
 const SOUND_OFF = 'rollcallgo:sound-off'
+const GARDEN = 'rollcallgo:garden'
 const PENDING = 'rollcallgo:pending'
 
 function read(key: string): unknown {
@@ -53,6 +55,32 @@ export const journeyKeepsakes = {
     return dates
   },
   clear: () => remove(JOURNEY),
+}
+
+export interface MyFlower { flower: FlowerId; stage: StageId }
+
+/**
+ * 花園紀念：只能看共同花園的憑證，以及這台裝置上最後看到的花。
+ * 依環境分開，測試與正式不會混用；依識別碼分開，換人時不會看到上一位的花。
+ */
+export const gardenKeepsake = {
+  read(environment: AppMode, internId?: string): { readToken: string; mine: MyFlower | null } | null {
+    const v = readGarden(environment)
+    if (!v) return null
+    const mine = internId ? v.flowers[internId] : undefined
+    return { readToken: v.readToken, mine: mine && FLOWER_IDS.includes(mine.flower) && STAGE_IDS.includes(mine.stage) ? mine : null }
+  },
+  save(environment: AppMode, internId: string, readToken: string, mine: MyFlower | null) {
+    const flowers = readGarden(environment)?.flowers ?? {}
+    write(GARDEN, { environment, readToken, flowers: mine ? { ...flowers, [internId]: mine } : flowers })
+  },
+  clear: () => remove(GARDEN),
+}
+
+function readGarden(environment: AppMode): { readToken: string; flowers: Record<string, MyFlower> } | null {
+  const v = read(GARDEN) as { environment?: unknown; readToken?: unknown; flowers?: unknown } | null
+  if (!v || typeof v !== 'object' || v.environment !== environment || typeof v.readToken !== 'string') return null
+  return { readToken: v.readToken, flowers: v.flowers && typeof v.flowers === 'object' ? v.flowers as Record<string, MyFlower> : {} }
 }
 
 export const soundOff = {

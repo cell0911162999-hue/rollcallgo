@@ -74,6 +74,8 @@ export interface Settings {
 export interface Retention {
   /** 是否在簽到頁提供姓名選單。實習結束後不論設定為何都不提供 */
   rosterPublic: boolean
+  /** 簽到後是否提供實習花園 */
+  gardenEnabled: boolean
   /** 封存後出勤、名冊與設定皆為唯讀 */
   archivedAt?: string
 }

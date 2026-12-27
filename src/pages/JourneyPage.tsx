@@ -1,12 +1,13 @@
-import { Lock } from 'lucide-react'
+import { ChevronRight, Lock } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Badge, DayCard } from '../components/JourneyParts'
 import { InstallHint } from '../components/InstallHint'
 import { PublicShell } from '../components/PublicShell'
 import { BADGES, cardFor, earnedBadges, journeyState, openedCards, type JourneyState } from '../domain/journey'
 import { formatShortDate, toDateString } from '../domain/time'
 import type { PublicInfo } from '../services/api'
-import { journeyKeepsakes, lastSelection, soundOff } from '../services/deviceStorage'
+import { gardenKeepsake, journeyKeepsakes, lastSelection, soundOff } from '../services/deviceStorage'
 import { useApp, useNow } from '../state/AppState'
 
 export function JourneyPage() {
@@ -92,6 +93,10 @@ export function JourneyPage() {
           {!preview && opened < state.day && <p>今天簽到後，解鎖第 {state.day} 張卡片。</p>}
           <p className="hint">過去的日子都會打開，請假不影響。</p>
         </section>
+
+        {gardenKeepsake.read(info.environment) && (
+          <Link className="today-card" to="/garden">看看我們的花園<ChevronRight size={18} aria-hidden /></Link>
+        )}
 
         <section aria-labelledby="badge-title">
           <h2 id="badge-title">成就紀念</h2>

@@ -1,3 +1,4 @@
+import type { FlowerId, StageId } from './gardenIds'
 import { weekIndex } from './time'
 import type { DateString } from './types'
 
@@ -12,9 +13,9 @@ export const FLOWERS = [
   { id: 'hydrangea', name: '繡球花', meaning: '合作與連結' },
   { id: 'forget_me_not', name: '勿忘我', meaning: '回憶與陪伴' },
   { id: 'poppy', name: '罌粟花', meaning: '想像與創造' },
-] as const
+] as const satisfies { id: FlowerId; name: string; meaning: string }[]
 
-export type FlowerId = (typeof FLOWERS)[number]['id']
+export type { FlowerId, StageId }
 export const flowerName = (id: FlowerId) => FLOWERS.find((f) => f.id === id)!.name
 
 /** from：實習日為 15 天時，澆水幾次進入這個階段；其他天數依比例換算 */
@@ -26,9 +27,7 @@ export const STAGES = [
   { id: 'bud', from: 9, name: '花苞', message: '有花苞了' },
   { id: 'opening', from: 12, name: '初綻', message: '快要開了' },
   { id: 'bloom', from: 15, name: '盛開', message: '盛開了' },
-] as const
-
-export type StageId = (typeof STAGES)[number]['id']
+] as const satisfies { id: StageId; from: number; name: string; message: string }[]
 
 /** count 為澆水次數，或共同花園已走過的實習日數。門檻相同時取較後面的階段 */
 export function stageFor(count: number, total: number): (typeof STAGES)[number] | null {

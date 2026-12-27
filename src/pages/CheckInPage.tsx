@@ -2,6 +2,7 @@ import { ChevronRight, CircleCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AfterCheckIn } from '../components/AfterCheckIn'
+import { GardenEntry } from '../components/garden/GardenEntry'
 import { BadgeIcon, InternshipProgress, Quote } from '../components/JourneyParts'
 import { PublicShell } from '../components/PublicShell'
 import { hasEnded } from '../domain/attendance'
@@ -45,6 +46,8 @@ export function CheckInPage() {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   /** 連點簽到按鈕時，第二下不能落在剛出現的連結或心情上 */
   const [settled, setSettled] = useState(false)
+  /** 花園載入後會把下方內容往下推，同樣短暫停用，避免誤觸 */
+  const [gardenShown, setGardenShown] = useState(false)
   const inFlight = useRef(false)
   const panel = useRef<HTMLElement>(null)
 
@@ -85,11 +88,15 @@ export function CheckInPage() {
   }, [phase.kind])
 
   useEffect(() => {
-    setSettled(false)
-    if (phase.kind !== 'done') return
+    if (phase.kind !== 'done') {
+      setSettled(false)
+      return setGardenShown(false)
+    }
+    // 已經在選心情或打字時不打斷
+    if (!document.activeElement?.closest('.receipt-extra')) setSettled(false)
     const timer = setTimeout(() => setSettled(true), 700)
     return () => clearTimeout(timer)
-  }, [phase.kind])
+  }, [phase.kind, gardenShown])
 
   const classes = info?.classes ?? []
   const name = interns.find((i) => i.id === internId)?.name ?? ''
@@ -170,6 +177,9 @@ export function CheckInPage() {
               <Link className="today-card" to="/journey">今天的卡片解鎖了<ChevronRight size={18} aria-hidden /></Link>
             </div>
           )}
+          {info && <div className="receipt-garden" inert={!settled}>
+            <GardenEntry requestId={request.requestId} internId={request.internId} environment={info.environment} onShown={() => setGardenShown(true)} />
+          </div>}
           <div className="receipt-extra" inert={!settled}><AfterCheckIn requestId={request.requestId} /></div>
         </main>
       </PublicShell>

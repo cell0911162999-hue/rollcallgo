@@ -161,8 +161,9 @@ daily attendance entirely from a phone.
 
 ## Our Little Garden (P2, in development)
 Each intern may choose one of eight flowers; a confirmed check-in waters it. Everyone's flowers bloom on the last day.
-- Status: art approved; backend done and off by default (settings.garden_enabled). Screens are not connected yet: the art
-  preview lives at #/garden-preview in the prototype build only.
+- Status: art approved; backend and screens done, off by default. The director turns it on in settings (garden_enabled).
+  The art preview at #/garden-preview stays in the prototype build only.
+- The completion screen asks for the garden only after 簽到成功, and shows nothing when it is off or fails.
 - Garden calls are separate from check-in. The credential is today's check-in request id, or a read-only token for the shared
   garden. Never accept an intern id.
 - Shared content is limited to flower species, published in batches of at least 3 people, and one milestone computed

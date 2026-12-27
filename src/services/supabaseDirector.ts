@@ -48,7 +48,7 @@ export function createDirectorBackend(): DirectorBackend {
 
   interface SettingsRow {
     school_name: string; start_date: string; end_date: string; holidays: string[]; makeup_days: string[]
-    roster_public: boolean; archived_at: string | null
+    roster_public: boolean; garden_enabled: boolean; archived_at: string | null
   }
   interface InternRow { id: string; name: string; class_name: string; active_from: string; inactive_since: string | null }
   interface RecordRow {
@@ -73,7 +73,7 @@ export function createDirectorBackend(): DirectorBackend {
         settings: {
           schoolName: s.school_name, startDate: s.start_date, endDate: s.end_date, holidays: s.holidays, makeupDays: s.makeup_days,
         },
-        retention: { rosterPublic: s.roster_public, archivedAt: s.archived_at ?? undefined },
+        retention: { rosterPublic: s.roster_public, gardenEnabled: s.garden_enabled, archivedAt: s.archived_at ?? undefined },
         interns: interns.map((i) => ({
           id: i.id, name: i.name, className: i.class_name, activeFrom: i.active_from, inactiveSince: i.inactive_since ?? undefined,
         })).sort((a, b) => a.className.localeCompare(b.className) || a.name.localeCompare(b.name, 'zh-TW')),
@@ -114,6 +114,7 @@ export function createDirectorBackend(): DirectorBackend {
     },
     async closeDay(acknowledge) { await rpc('close_day', { p_acknowledge: acknowledge }) },
     async setRosterPublic(value) { await rpc('set_roster_public', { p_value: value }) },
+    async setGardenEnabled(value) { await rpc('set_garden_enabled', { p_value: value }) },
     async setArchived(value) { await rpc('set_archived', { p_value: value }) },
     async deleteInternshipData(backup, confirmation) {
       await rpc('delete_internship_data', { p_backup_confirmed: backup, p_confirmation: confirmation })

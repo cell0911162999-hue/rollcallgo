@@ -48,3 +48,20 @@
 @keyframes water-drop { from { transform: translateY(-8px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(84px); opacity: 0; } }
 @keyframes plant-sway { 30% { transform: rotate(-3deg); } 70% { transform: rotate(3deg); } }
 @media (prefers-reduced-motion: reduce) { .water-drops { display: none; } .plant-sway { animation: none; } }
+
+/* 簽到成功畫面內的花園 */
+.receipt-garden { width: 100%; }
+.garden.garden-receipt { display: grid; justify-items: center; gap: 0; margin-top: 16px; }
+.garden.garden-receipt > form { width: 100%; }
+.garden .seed-invite { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; padding: 0 16px; border: 0; border-radius: 16px; background: #f4f6ec; color: var(--teal); font: inherit; font-weight: 600; cursor: pointer; }
+.garden .seed-invite .plant { width: 36px; }
+.garden.garden-receipt .my-plant { gap: 0; }
+.garden.garden-receipt .my-plant .plant { width: 120px; }
+.garden .my-plant p { font-weight: 600; }
+.garden .garden-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--teal); }
+.garden .garden-error { font-size: 1rem; font-weight: 400; color: var(--warn); }
+.garden h1 { font-size: 1.5rem; text-align: center; }
+.garden .outcome { justify-items: center; text-align: center; }
+.garden > .my-plant { gap: 0; margin: -24px 0 -8px; }
+.garden > .my-plant .plant { width: 120px; }
+.garden .seed-invite .plant { margin-top: -12px; }

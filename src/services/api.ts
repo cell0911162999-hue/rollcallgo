@@ -22,7 +22,7 @@ export interface PublicApi {
   gardenToday(requestId: string): Promise<MyGarden | null>
   /** 種下後不能更換。重送同一花種會回傳原結果 */
   gardenPlant(requestId: string, flower: FlowerId): Promise<MyGarden>
-  gardenSnapshot(credential: { requestId: string } | { readToken: string }): Promise<SharedGarden>
+  gardenSnapshot(credential: { requestId: string } | { readToken: string }, signal?: AbortSignal): Promise<SharedGarden>
   /** 紀念圖所需資料，最後一個實習日起提供 */
   gardenFinal(readToken: string): Promise<FinalGarden>
 }
@@ -99,6 +99,8 @@ export interface DirectorApi {
   closeDay(acknowledgeUnresolved: boolean): Promise<void>
   /** 開放或停用簽到頁的姓名選單 */
   setRosterPublic(value: boolean): Promise<void>
+  /** 開啟或關閉實習花園。關閉後保留已種下的花 */
+  setGardenEnabled(value: boolean): Promise<void>
   /** 實習結束後才能封存。封存後資料唯讀，可解除 */
   setArchived(value: boolean): Promise<void>
   /** 封存後才能刪除名冊與出勤紀錄，無法復原。confirmation 須為 DELETE_PHRASE */
